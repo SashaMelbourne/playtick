@@ -7,21 +7,36 @@ const plural=(v,a,b,c)=>v%100>10&&v%100<15?c:v%10===1?a:v%10>=2&&v%10<=4?b:c;
 const now=()=>Math.floor(Date.now()/1000);
 const pad=n=>String(n).padStart(2,'0');
 const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':');
-const num=n=>n.toLocaleString('ru-RU').replace(/\s/g,'\u202f');
-const periods=['Всё время','Сегодня','7 дней','30 дней','Этот год'];
+function tr(ru,en){return state?.language==='en'?en:ru}
+const gameNoun=n=>tr(plural(n,'игра','игры','игр'),n===1?'game':'games');
+const sessionNoun=n=>tr(plural(n,'сессия','сессии','сессий'),n===1?'session':'sessions');
+const num=n=>n.toLocaleString(tr('ru-RU','en-GB')).replace(/\s/g,'\u202f');
+let periods,tabs;
 const platformNames={steam:'Steam',epic:'Epic Games',bnet:'Battle.net',xbox:'Xbox',gog:'GOG',ea:'EA app',
- ubi:'Ubisoft Connect',riot:'Riot Games',rockstar:'Rockstar',psn:'PlayStation',other:'Другой',local:'Без лаунчера'};
+ ubi:'Ubisoft Connect',riot:'Riot Games',rockstar:'Rockstar',psn:'PlayStation'};
+function applyLanguage(){
+ document.documentElement.lang=tr('ru','en');
+ periods=tr(['Всё время','Сегодня','7 дней','30 дней','Этот год'],['All time','Today','7 days','30 days','This year']);
+ tabs=[['home',tr('Обзор','Overview')],['history',tr('История','History')],['catalog',tr('Каталог','Catalog')]];
+ platformNames.other=tr('Другой','Other');
+ platformNames.local=tr('Без лаунчера','No launcher');
+ const labels={
+   settings:tr('Настройки','Settings'),minimize:tr('Свернуть','Minimize'),
+   maximize:tr('Развернуть или восстановить','Maximize or restore'),close:tr('Скрыть в трей','Hide in tray')
+ };
+ for(const b of $$('.controls button'))b.title=labels[b.dataset.a];
+}
 let launcher='';
 const scope=()=>periods[period]+(launcher?' · '+platformNames[launcher]:'');
 const catalog=new Map();
 const overviewLimit=10;
-let expanded=false;
+let expanded=false,pendingToday=false;
 let state,tab='home',period=0,search='',searching=false,modalKind='',current,toastTimer,selected,artwork;
 function formatted(t,html=false){
  const h=Math.floor(t/3600),m=Math.floor(t/60)%60;
  const pair=(v,u)=>html?`${num(v)}<small>${u}</small>`:`${num(v)} ${u}`;
- if(t>0&&t<60)return pair(t,'с');
- return (h?pair(h,'ч')+' ':'')+pair(m,'мин')
+ if(t>0&&t<60)return pair(t,tr('с','s'));
+ return (h?pair(h,tr('ч','h'))+' ':'')+pair(m,tr('мин','min'))
 }
 function startOfPeriod(p){
  const d=new Date();d.setHours(0,0,0,0);
@@ -38,9 +53,9 @@ function initialPeriod(data){
  return playedToday?1:0
 }
 function date(t,withYear=true){
- return new Date(t*1000).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:withYear?'numeric':undefined})
+ return new Date(t*1000).toLocaleDateString(tr('ru-RU','en-GB'),{day:'numeric',month:'long',year:withYear?'numeric':undefined})
 }
-const hhmm=t=>new Date(t*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+const hhmm=t=>new Date(t*1000).toLocaleTimeString(tr('ru-RU','en-GB'),{hour:'2-digit',minute:'2-digit'});
 function matches(g){
  const query=search.trim().toLowerCase();
  if(!query)return true;
@@ -71,7 +86,7 @@ function stats(){
  const byId=new Map();
  for(const g of state.games){
    const game={id:g.id,name:g.alias||g.name.replace(/[®™]/g,''),unknown:g.name.startsWith('Steam #'),
-     seconds:0,last:0,live:false,history:[],parts:{},legacy:g.extra||g.last?'steam':'local'};
+     seconds:0,last:0,latest:null,live:false,history:[],parts:{},legacy:g.extra||g.last?'steam':'local'};
    if(!matches(game))continue;
    byId.set(g.id,game);
    if(lifetime){
@@ -91,6 +106,7 @@ function stats(){
    row.seconds+=duration;row.last=Math.max(row.last,until);
    if(launcher&&launcher!==source)continue;
    const session={...s,source,start:Math.max(s.start,from),end:until,seconds:duration,live,name:g.name};
+   if(lifetime&&(!g.latest||session.end>g.latest.end))g.latest=session;
    g.live||=live;
    g.history.unshift(session);sessions.push(session);
  }
@@ -106,21 +122,21 @@ function stats(){
 function btn(action,text,key,cls=''){
  return `<button class="btn ${cls}" data-a="${action}">${key?icon(key,17):''}${text}</button>`
 }
-const tabs=[['home','Обзор'],['history','История'],['catalog','Каталог']];
 function filters(){
  const sources=Object.entries(current.totals).sort((a,b)=>b[1]-a[1]);
  const all=sources.reduce((sum,[,t])=>sum+t,0);
  const times=periods.map((p,i)=>`<button data-a="setPeriod" data-p="${i}" class="${i===period?'chosen':''}">${p}${i===period?icon('check',16):''}</button>`).join('');
  const stores=sources.length>1||launcher?`<div class="stores">${[['',all],...sources].map(([key,t])=>
-   `<button data-a="setLauncher" data-key="${key}" class="${key===launcher?'chosen':''}" aria-pressed="${key===launcher}">${platformNames[key]||'Все лаунчеры'}<span>${formatted(t)}</span>${key===launcher?icon('check',16):''}</button>`).join('')}</div>`:'';
+   `<button data-a="setLauncher" data-key="${key}" class="${key===launcher?'chosen':''}" aria-pressed="${key===launcher}">${platformNames[key]||tr('Все лаунчеры','All launchers')}<span>${formatted(t)}</span>${key===launcher?icon('check',16):''}</button>`).join('')}</div>`:'';
  return `<div class="popup" hidden><div>${times}</div>${stores}</div>`
 }
 function title(typing=false){
- const n=tab==='history'?current.sessions.length:current.games.length;
- const summary=tab==='catalog'?`<h1>Каталог</h1><span>${catalog.size} ${plural(catalog.size,'игра','игры','игр')}</span>`:
- `<h1 id="total" title="Время в играх">${formatted(current.total,true)}</h1>
-   <span>${n} ${tab==='history'?plural(n,'сессия','сессии','сессий'):plural(n,'игра','игры','игр')}</span>`;
- const shareAction=n&&tab==='home'?`<button data-a="share" title="Поделиться статистикой" aria-label="Поделиться">${icon('export',19)}</button>`:'';
+ const n=tab==='catalog'?new Set([...catalog.values(),...state.rules].filter(matches).map(g=>g.id)).size:
+   tab==='history'?current.sessions.length:current.games.length;
+ const summary=tab==='catalog'?`<h1>${tr('Каталог','Catalog')}</h1><span>${num(n)} ${gameNoun(n)}</span>`:
+ `<h1 id="total" title="${tr('Время в играх','Playtime')}">${formatted(current.total,true)}</h1>
+   <span>${num(n)} ${tab==='history'?sessionNoun(n):gameNoun(n)}</span>`;
+ const shareAction=n&&tab==='home'?`<button data-a="share" title="${tr('Поделиться статистикой','Share stats')}" aria-label="${tr('Поделиться','Share')}">${icon('export',19)}</button>`:'';
  // Keep the input and its caret intact while typing or composing text.
  if(typing&&document.activeElement?.id==='searchBox'){
    $('#heading .summary').innerHTML=summary;
@@ -130,25 +146,48 @@ function title(typing=false){
    else if(!button)$('#heading .actions').insertAdjacentHTML('beforeend',shareAction);
    return
  }
- const searchBox=`<label class="input">${icon('search',16)}<input type="text" autocomplete="off" id="searchBox" placeholder="Поиск игр" value="${esc(search)}"><button data-a="clear" title="Очистить поиск">${icon('x',15)}</button></label>`;
- const actions=tab==='catalog'?searchBox+btn('addGame','Добавить игру','plus'):
- `${searching?searchBox:'<button class="find" title="Найти игру (Ctrl + F)" data-a="search">'+icon('search',18)+'</button>'}
-  <div class="select"><button class="btn" title="Период и лаунчер" data-a="period">${periods[period]}${launcher?`<span class="filterStore">${platformNames[launcher]}</span>`:''}${icon('down',14)}</button>
+ const searchBox=`<label class="input">${icon('search',16)}<input type="text" autocomplete="off" id="searchBox" placeholder="${tr('Поиск игр','Search games')}" value="${esc(search)}"><button data-a="clear" title="${tr('Очистить поиск','Clear search')}">${icon('x',15)}</button></label>`;
+ const actions=tab==='catalog'?searchBox+btn('addGame',tr('Добавить игру','Add game'),'plus'):
+ `${searching?searchBox:`<button class="find" title="${tr('Найти игру (Ctrl + F)','Find a game (Ctrl + F)')}" data-a="search">${icon('search',18)}</button>`}
+  <div class="select"><button class="btn" title="${tr('Период и лаунчер','Period and launcher')}" data-a="period">${periods[period]}${launcher?`<span class="filterStore">${platformNames[launcher]}</span>`:''}${icon('down',14)}</button>
    ${filters()}
   </div>
   ${shareAction}`;
  $('#heading').innerHTML=`<div class="summary">${summary}</div><div class="actions">${actions}</div>`
 }
 function footer(){
- $('#tracking').innerHTML=`<button data-a="paused" class="track ${state.paused?'paused':''}" title="${state.paused?'Возобновить':'Приостановить'} отслеживание">
- <b></b>${state.paused?'На паузе':'Автозапись'} ${icon(state.paused?'play':'pause',14)}</button>`;
- const connected=[state.steam&&state.connected&&'Steam',state.epic&&state.epicStatus==='ok'&&'Epic Games',state.galaxy&&state.galaxyStatus==='ok'&&'GOG Galaxy'].filter(Boolean);
+ $('#tracking').innerHTML=`<button data-a="paused" class="track ${state.paused?'paused':''}" title="${state.paused?tr('Возобновить отслеживание','Resume tracking'):tr('Приостановить отслеживание','Pause tracking')}">
+ <b></b>${state.paused?tr('На паузе','Paused'):tr('Автозапись','Tracking')} ${icon(state.paused?'play':'pause',14)}</button>`;
+ const connected=[state.steam&&state.connected&&'Steam',state.epic&&state.epicStatus==='ok'&&'Epic Games',state.galaxy&&state.galaxyStatus==='ok'&&'GOG Galaxy',state.xbox&&state.xboxStatus==='ok'&&'Xbox'].filter(Boolean);
  $('#status').innerHTML=state.error?esc(state.error):connected.length?
- `<button data-a="sync" title="${state.sync?'Последнее обновление в '+hhmm(state.sync)+'. ':''}Обновить">${connected.join(' · ')} ${icon('sync',14)}</button>`:btn('settings','Источники','sync','plain')
+ `<button data-a="sync" title="${state.sync?tr('Последнее обновление в ','Last updated at ')+hhmm(state.sync)+'. ':''}${tr('Обновить','Refresh')}">${connected.join(' · ')} ${icon('sync',14)}</button>`:btn('settings',tr('Источники','Sources'),'sync','plain')
 }
 // Empty buttons keep the bento geometry and keyboard order without loading artwork.
 function cardSlot(g,kind,index){
  return `<button class="card ${kind}" data-a="details" data-id="${g.id}" data-index="${index}" aria-label="${esc(g.name)}"></button>`
+}
+function recentPlay(g){
+ if(period||!g.latest)return '';
+ // A finished session excludes its end instant. Use the last played local
+ // day even when the game closed at exactly midnight. History is already
+ // filtered by launcher, and no session extends beyond the latest end.
+ const lastDay=new Date((g.latest.end-(g.live?0:1))*1000);
+ const since=lastDay.setHours(0,0,0,0)/1000;
+ const seconds=g.history.reduce((sum,s)=>sum+Math.max(0,s.end-Math.max(s.start,since)),0);
+ const today=startOfPeriod(1);
+ if(since===today){
+   const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;
+   const parts=[];
+   if(hours)parts.push(hours+' '+tr(plural(hours,'час','часа','часов'),hours===1?'hour':'hours'));
+   if(minutes)parts.push(minutes+' '+tr(plural(minutes,'минута','минуты','минут'),minutes===1?'minute':'minutes'));
+   if(!parts.length)parts.push(seconds+' '+tr(plural(seconds,'секунда','секунды','секунд'),seconds===1?'second':'seconds'));
+   return tr('Сегодня','Today')+' '+parts.join(' ')
+ }
+ const yesterday=new Date(today*1000);
+ yesterday.setDate(yesterday.getDate()-1);
+ const when=since===+yesterday/1000?tr('Вчера','Yesterday'):
+   lastDay.toLocaleDateString(tr('ru-RU','en-GB'),{day:'numeric',month:'short'});
+ return when+' '+formatted(seconds)
 }
 function mountCard(el){
  const index=Number(el.dataset.index),g=current.games[index];
@@ -156,12 +195,14 @@ function mountCard(el){
  el.style.setProperty('--shine','#'+palette(g)[3]);
  el.style.setProperty('--delay',Math.min(index,6)*10+'ms');
  const pct=current.total?Math.round(g.seconds*100/current.total):0;
+ const recent=recentPlay(g);
  el.innerHTML=`
   <span class="glow" aria-hidden="true"></span>
   <span class="cap"><span>${esc(g.name)}</span></span>
   <span class="up">${icon('arrow',18)}</span><span class="logo"></span>
-  <span class="duration" data-time="${g.id}">${formatted(g.seconds,true)}</span>
-  ${g.live?'<span class="live"><b></b> В игре</span>':`<span class="percent">${pct===0?'&lt;1':pct}%</span>`}`;
+  <span class="duration">${recent?`<span class="recent" data-recent="${g.id}">${recent}</span>`:''}
+   <span class="digits" data-time="${g.id}">${formatted(g.seconds,true)}</span></span>
+  ${g.live?`<span class="live"><b></b> ${tr('В игре','Playing')}</span>`:`<span class="percent">${pct===0?'&lt;1':pct}%</span>`}`;
  el.removeAttribute('aria-label');
  el.addEventListener('pointermove',followLight);
  el.addEventListener('pointerenter',followLight);
@@ -177,8 +218,11 @@ function unmountCard(el){
  el.removeAttribute('style')
 }
 function listRow(g,detail,tail,action='details'){
- return `<button class="row" data-a="${action}" data-id="${g.id}"><span class="thumbnail" style="--shine:#${palette(g)[3]}"><span class="logo"></span></span>
-  <span class="rowtitle">${esc(g.name)}<span>${detail}</span></span><span class="tail">${tail}</span>${icon('arrow',16)}</button>`
+ const history=action==='details';
+ const title=history?esc(g.name):esc(g.name)+' · '+detail;
+ return `<button class="row" data-a="${action}" data-id="${g.id}" aria-haspopup="dialog" title="${title}" style="--shine:#${palette(g)[3]}">
+  <span class="thumbnail" aria-hidden="true"><span class="logo"></span></span>
+  <span class="rowtitle">${esc(g.name)}${history?`<span>${detail}</span>`:''}</span>${tail?`<span class="tail">${tail}</span>`:''}</button>`
 }
 function empty(head,message,action){
  return `<section class="empty">${icon('game',44)}<h2>${head}</h2><p>${message}</p>${action||''}</section>`
@@ -199,9 +243,18 @@ function followLight(event){
  })
 }
 function observe(root){
+ const visible=[];
+ let viewport;
  for(const el of root.querySelectorAll('.card,.row,.detailhero')){
    if(el.classList.contains('card')){
      cardObserver.observe(el);
+     // Mount the first screen before the browser paints empty slots. Keep
+     // layout reads together and leave the rest of the library to the observer.
+     if(Number(el.dataset.index)<overviewLimit){
+       viewport??=$('main').getBoundingClientRect();
+       const box=el.getBoundingClientRect();
+       if(box.top<viewport.bottom&&box.bottom>viewport.top)visible.push(el)
+     }
      continue;
    }
    const id=el.dataset.id;
@@ -216,9 +269,11 @@ function observe(root){
    }
    cardObserver.observe(el)
  }
+ for(const el of visible)prepareCard(el)
 }
 function moreLabel(){
- return (expanded?'Только топ-10':'Показать ещё '+num(current.games.length-overviewLimit))+icon('down',16)
+ const hidden=num(current.games.length-overviewLimit);
+ return (expanded?tr('Только топ-10','Show top 10'):tr('Показать ещё '+hidden,'Show '+hidden+' more'))+icon('down',16)
 }
 function moreSlots(){
  return current.games.slice(overviewLimit).map((g,i)=>cardSlot(g,'',overviewLimit+i)).join('')
@@ -262,30 +317,41 @@ function content(){
    }).join('')}</div>`;
    if(limited)html+=`<button class="moreGames" data-a="moreGames" aria-controls="moreGames" aria-expanded="${expanded}">${moreLabel()}</button>
      <div class="grid extraGrid" id="moreGames">${expanded?moreSlots():''}</div>`;
-   if(!n&&!search) html=period?empty('За этот период игр нет','Здесь появятся сессии, записанные Playtick на этом компьютере.',btn('allTime','Показать всё время','history')):
-     empty('Пока нет сыгранных игр','Запустите игру. Playtick сам начнёт отсчёт и добавит её сюда.',btn('catalog','Посмотреть каталог','game'));
+   if(!n&&!search) html=period?empty(tr('За этот период игр нет','No games in this period'),tr('Здесь появятся сессии, записанные Playtick на этом компьютере.','This view shows sessions recorded on this PC.'),btn('allTime',tr('Показать всё время','Show all time'),'history')):
+     empty(tr('Пока нет сыгранных игр','No games yet'),tr('Запустите игру. Playtick сам начнёт отсчёт и добавит её сюда.','Start a game. Playtick will track your time and add it here.'),btn('catalog',tr('Посмотреть каталог','Browse catalog'),'game'));
    if(!n&&search)html='';
  }else if(tab==='history'){
    let group='';
    for(const s of current.sessions){
      const day=date(s.start);
      if(day!==group){group=day;html+=`<h3>${day}</h3>`}
-     html+=listRow(s,hhmm(s.start)+' — '+(s.live?'в игре':hhmm(s.end))+' · '+platformNames[s.source],`<span data-session="${sessionKey(s)}">${clock(s.seconds)}</span>`)
+     html+=listRow(s,hhmm(s.start)+' — '+(s.live?tr('в игре','playing'):hhmm(s.end))+' · '+platformNames[s.source],`<span data-session="${sessionKey(s)}">${clock(s.seconds)}</span>`)
    }
-   if(!html&&!search)html=empty('Сессий пока нет','Здесь появятся сессии, которые Playtick запишет на этом компьютере.',btn('home','К обзору','grid'))
+   if(!html&&!search)html=empty(tr('Сессий пока нет','No sessions yet'),tr('Здесь появятся сессии, которые Playtick запишет на этом компьютере.','Sessions recorded on this PC will appear here.'),btn('home',tr('К обзору','Back to overview'),'grid'))
  }else{
    const manual=state.rules.filter(matches);
    const games=[...catalog.values()].filter(matches).sort((a,b)=>a.name.localeCompare(b.name));
-   if(manual.length) html='<h3>Добавлены вручную</h3>'+manual.map(g=>listRow(g,esc(g.file),'Изменить','rule')).join('');
-   if(games.length)html+=`<h3>Автоматическое распознавание</h3><div class="library">${games.map(g=>listRow(g,
-     g.processes.length?esc(g.processes[0]+'.exe'):'По папке Steam','','entry')).join('')}</div>`;
+   if(manual.length) html=`<h3>${tr('Добавлены вручную','Added manually')}</h3>`+manual.map(g=>listRow(g,esc(g.file),tr('Изменить','Edit'),'rule')).join('');
+   if(games.length){
+     if(manual.length)html+=`<h3>${tr('Автоматическое распознавание','Detected automatically')}</h3>`;
+     html+=`<div class="library">${games.map(g=>listRow(g,
+       g.processes.length?esc(g.processes.map(p=>p+'.exe').join(', ')):tr('По папке Steam','Steam folder'),'','entry')).join('')}</div>`;
+   }
  }
  if(launcher&&tab!=='catalog'&&(tab==='home'?!current.games.length:!current.sessions.length))
-   html=empty('Здесь пока пусто','У выбранного лаунчера нет игр с такими фильтрами.',btn('setLauncher','Все лаунчеры','grid'));
- $('#content').innerHTML=html||empty('Ничего не найдено','Попробуйте другое название или выберите EXE игры.',btn('addGame','Добавить игру','plus'));
+   html=empty(tr('Здесь пока пусто','No results'),tr('У выбранного лаунчера нет игр с такими фильтрами.','No games from this launcher match your filters.'),btn('setLauncher',tr('Все лаунчеры','All launchers'),'grid'));
+ $('#content').innerHTML=html||empty(tr('Ничего не найдено','No games found'),tr('Попробуйте другое название или выберите EXE игры.','Try a different title or choose the game executable.'),btn('addGame',tr('Добавить игру','Add game'),'plus'));
  observe($('#content'))
 }
+function selectTodayIfIdle(){
+ if(!pendingToday||tab!=='home'||modalKind||searching||search||launcher)return false;
+ pendingToday=false;
+ if(period||!initialPeriod(state))return false;
+ period=1;expanded=false;$('main').scrollTop=0;
+ return true
+}
 function render(){
+ selectTodayIfIdle();
  current=stats();
  $('#tabs').innerHTML=tabs.map(([id,text,key])=>btn(id,text,key,tab===id?'active':'')).join('');
  document.body.classList.toggle('still',!state.motion);
@@ -306,35 +372,89 @@ function toast(text){
 let shareVersion=0;
 function closeModal(){
  document.body.append($('#toast'));$('#modal').close();$('#modal').innerHTML='';
- modalKind='';artwork=null;selected=null;shareVersion++
+ modalKind='';artwork=null;selected=null;shareVersion++;
+ if(selectTodayIfIdle())render()
 }
-function modal(kind,heading,body){
+function modal(kind,heading,body,actions=''){
  const dialog=$('#modal');
  const same=dialog.open&&modalKind===kind;
  const scroll=same?dialog.querySelector('.modalbody')?.scrollTop||0:0;
  const focus=same?document.activeElement?.dataset?.key:null;
  document.body.append($('#toast'));modalKind=kind;
  dialog.className=kind;
- dialog.innerHTML=`<div class="modalhead"><h2 id="modalTitle">${esc(heading)}</h2><button data-a="dismiss" title="Закрыть">${icon('x',20)}</button></div><div class="modalbody">${body}</div>`;
+ dialog.innerHTML=`<div class="modalhead"><h2 id="modalTitle">${esc(heading)}</h2><button data-a="dismiss" title="${tr('Закрыть','Close')}">${icon('x',20)}</button></div>
+ <div class="modalbody">${body}</div>${actions?`<div class="modalbuttons">${actions}</div>`:''}`;
  if(!dialog.open)dialog.showModal();
  if(same&&focus)dialog.querySelector(`[data-key="${focus}"]`)?.focus({preventScroll:true});
  if(!same)dialog.querySelector('input:not([type=hidden])')?.focus({preventScroll:true});
  if(scroll)dialog.querySelector('.modalbody').scrollTop=scroll;
  observe(dialog)
 }
+function updateBadge(){
+ const gear=$('.controls [data-a="settings"]');
+ const ready=!!state.update?.latest;
+ gear.classList.toggle('has-update',ready);
+ gear.title=tr('Настройки','Settings')+(ready?tr(' · Доступно обновление',' · Update available'):'')
+}
+function updateBanner(){
+ const u=state.update;
+ if(!u?.latest)return '';
+ const busy=u.status==='downloading'||u.status==='installing';
+ const waiting=u.status==='waiting';
+ const messages={
+   downloading:tr('Загрузка и проверка…','Downloading and verifying…'),
+   installing:tr('Перезапускаем Playtick…','Restarting Playtick…'),
+   waiting:tr('Установим после выхода из игры','Will install when the game closes'),
+   retry:tr('Не удалось загрузить или проверить файл','Could not download or verify the file'),
+   blocked:tr('Не удалось сохранить данные или заменить файл','Could not save your data or replace the file')
+ };
+ const label=waiting?tr('Отменить','Cancel'):messages[u.status]?tr('Повторить','Retry'):tr('Обновить','Update');
+ return `<section class="updateBanner" role="status">
+   <div><strong>${tr('Доступна версия','New version')} ${esc(u.latest)}</strong>
+   <p>${messages[u.status]||tr('Playtick перезапустится','Playtick will restart')}</p></div>
+   ${busy?'':`<button data-a="update" data-key="${waiting?'cancel':'install'}">${waiting?'':icon('download',15)}${label}</button>`}
+ </section>`
+}
+function updateFooter(){
+ const u=state.update;
+ if(!u||u.latest)return '';
+ const label=({
+   checking:tr('Проверяем…','Checking…'),
+   current:tr('Установлена последняя версия','Up to date'),
+   unreachable:tr('Ошибка сети · Повторить','Check failed · Retry'),
+   failed:tr('Обновление отменено · Повторить','Update rolled back · Retry')
+ })[u.status]||tr('Проверить обновления','Check for updates');
+ return `<div class="updateFooter"><span>Playtick ${esc(u.version)}</span>
+    <button data-a="update" data-key="check" ${u.status==='checking'?'disabled':''}>${label}</button></div>`
+}
 function settings(){
  const setting=(key,title,desc)=>`<button class="setting" data-a="toggle" data-key="${key}" role="switch" aria-checked="${!!state[key]}"><span>${title}<p>${desc}</p></span><span class="switch ${state[key]?'on':''}" aria-hidden="true"></span></button>`;
- const status=(key,result)=>!state[key]?'Отключено':result==='ok'?'Данные доступны':result==='error'?'Не удалось прочитать данные':'Нет локальных данных';
- modal('settings','Настройки',[
-  setting('autostart','Запускать вместе с Windows','Открывать в трее без окна статистики'),
-  setting('widget','Таймер поверх игры','В правом верхнем углу, без перехвата мыши'),
-  setting('motion','Анимация карточек','Свет следует за курсором при наведении'),
-  '<h3>Импорт за всё время</h3>',
+ function status(key,result){
+   if(!state[key])return tr('Отключено','Off');
+   if(result==='ok')return tr('Данные доступны','Stats available');
+   if(result==='error')return tr('Не удалось прочитать данные','Could not read stats');
+   if(key==='xbox'&&result==='empty')return tr('Откройте статистику игры в приложении Xbox','Open game stats in the Xbox app');
+   if(key==='xbox'&&result==='account')return tr('Выбран другой профиль Xbox','A different Xbox profile is active');
+   return tr('Нет локальных данных','No local stats')
+ }
+ const language=tr('Язык','Language');
+ modal('settings',tr('Настройки','Settings'),[
+  updateBanner(),
+  `<div class="setting language"><span>${language}</span><div role="group" aria-label="${language}">
+   <button lang="ru" data-a="language" data-key="ru" aria-pressed="${state.language!=='en'}">Русский</button>
+   <button lang="en" data-a="language" data-key="en" aria-pressed="${state.language==='en'}">English</button>
+  </div></div>`,
+  setting('autostart',tr('Запускать вместе с Windows','Start with Windows'),tr('Открывать в трее без окна статистики','Start in the system tray')),
+  setting('widget',tr('Таймер поверх игры','In-game timer'),tr('В правом верхнем углу, без перехвата мыши','Top right, never blocks mouse clicks')),
+  setting('motion',tr('Анимация карточек','Card animations'),tr('Свет следует за курсором при наведении','The glow follows your cursor')),
+  `<h3>${tr('Импорт за всё время','Playtime sources')}</h3>`,
   setting('steam','Steam',status('steam',state.connected?'ok':'')),
   setting('epic','Epic Games',status('epic',state.epicStatus)),
   setting('galaxy','GOG Galaxy',status('galaxy',state.galaxyStatus)),
-  `<div class="setting note">${btn('addHours','Указать часы','plus')}${state.steam||state.epic||state.galaxy?btn('sync','Обновить','sync'):''}</div>`,
-  '<p class="hint">Если лаунчер не отдаёт время, его можно указать вручную. Новые сессии Playtick записывает сам. Все данные остаются на этом ПК.</p>'
+  setting('xbox','Xbox',status('xbox',state.xboxStatus)),
+  `<div class="setting note">${btn('addHours',tr('Указать часы','Set playtime'),'plus')}${state.steam||state.epic||state.galaxy||state.xbox?btn('sync',tr('Обновить часы','Refresh stats'),'sync'):''}</div>`,
+  `<p class="hint">${tr('Если лаунчер не передаёт время, укажите его вручную. Новые сессии Playtick записывает на этом ПК.','If a launcher has no playtime data, enter it manually. Playtick records new sessions on this PC.')}</p>`,
+  updateFooter()
  ].join(''))
 }
 const canEditHours=id=>!period&&tab==='home'&&!state.active.some(s=>s.id===id);
@@ -348,9 +468,9 @@ function breakdown(g){
  }
  return `<section class="breakdown">${rows.map(([key,row])=>{
    const edit=canEditHours(g.id)&&(!row||row.manual);
-   const time=row?formatted(row.seconds):'Нет данных';
-   return `<div class="pair"><span>${platformNames[key]}${row?.manualWins?' <small>вручную</small>':''}</span>
-     ${edit?`<button data-a="addHours" data-key="${key}" title="${row?clock(row.seconds)+' · Изменить время':'Указать часы'}">${time} ${icon(row?'arrow':'plus',14)}</button>`:`<span data-part="${key}" title="${row?clock(row.seconds):''}">${time}</span>`}</div>`
+   const time=row?formatted(row.seconds):tr('Нет данных','No data');
+   return `<div class="pair"><span>${platformNames[key]}${row?.manualWins?` <small>${tr('вручную','manual')}</small>`:''}</span>
+     ${edit?`<button data-a="addHours" data-key="${key}" title="${row?clock(row.seconds)+tr(' · Изменить время',' · Edit playtime'):tr('Указать часы','Set playtime')}">${time} ${icon(row?'arrow':'plus',14)}</button>`:`<span data-part="${key}" title="${row?clock(row.seconds):''}">${time}</span>`}</div>`
  }).join('')}</section>`
 }
 function details(id) {
@@ -358,13 +478,16 @@ function details(id) {
  if(!g)return closeModal();
  const count=g.history.length;
  const local=g.history.reduce((sum,s)=>sum+s.seconds,0);
+ const actions=(g.unknown?btn('rename',tr('Назвать','Name game')):'')+
+   (canEditHours(g.id)?btn('addHours',tr('Указать часы','Set playtime'),'plus'):'')+
+   btn('shareGame',tr('Поделиться','Share'),'share','primary');
  modal('details',g.name,`<div class="detailhero" data-id="${g.id}"><span class="logo"></span><span class="duration" title="${clock(g.seconds)}" data-time="${g.id}">${formatted(g.seconds,true)}</span></div>
  ${breakdown(g)}
- <div class="pair"><span>Период</span>${periods[period]}</div>
- <div class="pair"><span>Последняя игра</span>${g.live?'Сейчас':g.last?date(g.last):'Нет даты'}</div>
- ${count?`<div class="pair"><span>Записано в Playtick</span><span id="localTime">${localLabel(local,count)}</span></div>
- <h3>Недавние сессии</h3>${g.history.slice(0,6).map(s=>`<div class="pair"><span>${date(s.start,false)} · ${hhmm(s.start)} — ${s.live?'сейчас':hhmm(s.end)}<small>${platformNames[s.source]}</small></span><span data-session="${sessionKey(s)}">${clock(s.seconds)}</span></div>`).join('')}`:''}
- <div class="modalbuttons">${g.unknown?btn('rename','Назвать'):''}${canEditHours(g.id)?btn('addHours','Указать часы','plus'):''}${btn('shareGame','Поделиться','share','primary')}</div>`);
+ <div class="pair"><span>${tr('Период','Period')}</span>${periods[period]}</div>
+ <div class="pair"><span>${tr('Последняя игра','Last played')}</span>${g.live?tr('Сейчас','Now'):g.last?date(g.last):tr('Нет даты','Unknown')}</div>
+ ${count?`<div class="pair"><span>${tr('Записано в Playtick','Tracked by Playtick')}</span><span id="localTime">${localLabel(local,count)}</span></div>
+ <h3>${tr('Недавние сессии','Recent sessions')}</h3>${g.history.slice(0,6).map(s=>`<div class="pair"><span>${date(s.start,false)} · ${hhmm(s.start)} — ${s.live?tr('сейчас','now'):hhmm(s.end)}<small>${platformNames[s.source]}</small></span><span data-session="${sessionKey(s)}">${clock(s.seconds)}</span></div>`).join('')}`:''}
+ `,actions);
  selected=g;
 }
 function addHours(key){
@@ -374,13 +497,13 @@ function addHours(key){
  const keys=Object.keys(platformNames).filter(k=>k!=='local');
  key=key||keys.find(k=>manual['manual:'+k])||state.installed?.find(x=>x.id===g?.id&&!g.parts[x.source])?.source||
    (g?.id==='s1938090'?'bnet':'xbox');
- modal('add hours',g?.name||'Указать часы',`${g?'':'<label>Игра<input id="hoursGame" maxlength="90" placeholder="Название игры"></label>'}
-  <label>Лаунчер<select id="hoursSource">${keys.map(k=>`<option value="${k}" ${k===key?'selected':''}>${platformNames[k]}</option>`).join('')}</select></label>
-  <div class="fields"><label>Часы<input id="hoursValue" type="number" min="0" max="99999" placeholder="0"></label>
-   <label>Минуты<input id="minutesValue" type="number" min="0" max="59" placeholder="0"></label></div>
-  <p id="hoursHint">Укажите всё время в этом лаунчере. Если есть несколько записей, учитывается наибольшее значение.</p>
+ modal('add hours',g?.name||tr('Указать часы','Set playtime'),`${g?'':`<label>${tr('Игра','Game')}<input id="hoursGame" maxlength="90" placeholder="${tr('Название игры','Game title')}"></label>`}
+  <label>${tr('Лаунчер','Launcher')}<select id="hoursSource">${keys.map(k=>`<option value="${k}" ${k===key?'selected':''}>${platformNames[k]}</option>`).join('')}</select></label>
+  <div class="fields"><label>${tr('Часы','Hours')}<input id="hoursValue" type="number" min="0" max="99999" placeholder="0"></label>
+   <label>${tr('Минуты','Minutes')}<input id="minutesValue" type="number" min="0" max="59" placeholder="0"></label></div>
+  <p id="hoursHint">${tr('Укажите всё время в этом лаунчере. Если есть несколько записей, учитывается наибольшее значение.','Enter total playtime for this launcher. Playtick uses the highest total when entries overlap.')}</p>
   <p id="hoursError" role="alert" hidden></p>
-  <div class="modalbuttons"><button data-a="removeHours" hidden>Удалить запись</button>${btn('cancelHours','Отмена')}${btn('saveHours','Сохранить',null,'primary')}</div>`);
+  <div class="modalbuttons"><button data-a="removeHours" hidden>${tr('Удалить запись','Remove entry')}</button>${btn('cancelHours',tr('Отмена','Cancel'))}${btn('saveHours',tr('Сохранить','Save'),null,'primary')}</div>`);
  function fill(){
    const source=$('#hoursSource').value,counter=manual['manual:'+source];
    const local=state.sessions.filter(s=>s.id===g?.id&&(s.source||g?.legacy)===source).reduce((t,s)=>t+s.end-s.start,0);
@@ -410,52 +533,52 @@ function recordingGame(name){
 function saveHours(remove){
  const h=Number($('#hoursValue').value),m=Number($('#minutesValue').value);
  const name=selected?.name||$('#hoursGame').value.trim(),source=$('#hoursSource').value;
- if(!name)return hoursError('Укажите название игры.','#hoursGame');
- if(!remove&&(!Number.isInteger(h)||h<0||h>99999||$('#hoursValue').validity?.badInput))return hoursError('Часы должны быть целым числом от 0 до 99 999.','#hoursValue');
- if(!remove&&(!Number.isInteger(m)||m<0||m>59||$('#minutesValue').validity?.badInput))return hoursError('Укажите от 0 до 59 минут.','#minutesValue');
+ if(!name)return hoursError(tr('Укажите название игры.','Enter a game title.'),'#hoursGame');
+ if(!remove&&(!Number.isInteger(h)||h<0||h>99999||$('#hoursValue').validity?.badInput))return hoursError(tr('Часы должны быть целым числом от 0 до 99 999.','Enter a whole number of hours from 0 to 99,999.'),'#hoursValue');
+ if(!remove&&(!Number.isInteger(m)||m<0||m>59||$('#minutesValue').validity?.badInput))return hoursError(tr('Укажите от 0 до 59 минут.','Enter minutes from 0 to 59.'),'#minutesValue');
  const original=Number($('#hoursSource').dataset.original);
  let seconds=h*3600+m*60;
  if(seconds===original-original%60)seconds=original;
- if(!remove&&!seconds)return hoursError('Укажите хотя бы одну минуту.','#hoursValue');
- if(recordingGame(name))return hoursError('Закройте игру перед изменением времени.');
+ if(!remove&&!seconds)return hoursError(tr('Укажите хотя бы одну минуту.','Enter at least one minute.'),'#hoursValue');
+ if(recordingGame(name))return hoursError(tr('Закройте игру перед изменением времени.','Close the game before editing playtime.'));
  send('hours',{id:selected?.id||'',name,source,seconds:String(remove?0:seconds)})
 }
 function localLabel(seconds,count){
- return formatted(seconds)+' · '+count+' '+plural(count,'сессия','сессии','сессий')
+ return formatted(seconds)+' · '+num(count)+' '+sessionNoun(count)
 }
 function entry(id,custom){
  const g=custom?state.rules.find(r=>r.id===id):catalog.get(id);
  if(!g)return;
  selected=g;
  modal('entry',g.name,`<div class="detailhero" data-id="${id}"><span class="logo"></span></div>
- <p class="hint">${custom?'Выбран файл '+esc(g.file):g.processes.length?'Отслеживание начнётся при запуске '+esc(g.processes.map(p=>p+'.exe').join(', ')):'Игра распознаётся по каталогу установки Steam.'}</p>
- <div class="modalbuttons">${custom?btn('remove','Убрать привязку','x'):''}${btn('bind','Указать EXE','folder','primary')}</div>`)
+ <p class="hint">${custom?tr('Выбран файл ','Selected file · ')+esc(g.file):g.processes.length?tr('Отслеживание начнётся при запуске ','Tracking starts when you run ')+esc(g.processes.map(p=>p+'.exe').join(', ')):tr('Игра распознаётся по каталогу установки Steam.','Playtick detects this game by its Steam installation folder.')}</p>
+ <div class="modalbuttons">${custom?btn('remove',tr('Убрать привязку','Unlink file'),'x'):''}${btn('bind',tr('Указать EXE','Choose EXE'),'folder','primary')}</div>`)
 }
 let binding='';
 function addGame(name=''){
  binding=name;
- modal('add','Добавить игру',`<p>Выберите саму игру, чтобы Playtick начинал отсчёт при её запуске.</p>
- <button data-a="pick" class="file">${icon('folder')}<span id="fileName">Выбрать файл .exe</span></button>
- <label>Название<input id="gameName" maxlength="90" value="${esc(name)}" placeholder="Название игры"></label>
- <div class="modalbuttons">${btn('dismiss','Отмена')}<button class="btn primary" data-a="add" disabled>Добавить</button></div>`)
+ modal('add',tr('Добавить игру','Add game'),`<p>${tr('Выберите саму игру, чтобы Playtick начинал отсчёт при её запуске.','Choose the game executable to start tracking when you launch it.')}</p>
+ <button data-a="pick" class="file">${icon('folder')}<span id="fileName">${tr('Выбрать файл .exe','Choose an .exe file')}</span></button>
+ <label>${tr('Название','Name')}<input id="gameName" maxlength="90" value="${esc(name)}" placeholder="${tr('Название игры','Game title')}"></label>
+ <div class="modalbuttons">${btn('dismiss',tr('Отмена','Cancel'))}<button class="btn primary" data-a="add" disabled>${tr('Добавить','Add')}</button></div>`)
 }
 async function share(single){
  const snapshot=stats();
  const games=single?snapshot.games.filter(g=>g.id===selected?.id):snapshot.games;
  if(!games.length)return;
  const version=++shareVersion;
- modal('share','Поделиться статистикой','<div class="loader"></div>');
+ modal('share',tr('Поделиться статистикой','Share stats'),'<div class="loader"></div>');
  let image;
  try {
    image=await poster(games,single?games[0].seconds:snapshot.total,scope());
  } catch {
-   if(version===shareVersion&&modalKind==='share'){closeModal();toast('Не удалось создать картинку')}
+   if(version===shareVersion&&modalKind==='share'){closeModal();toast(tr('Не удалось создать картинку','Could not create image'))}
    return
  }
  if(version!==shareVersion||modalKind!=='share')return;
  artwork=image;
- modal('share','Поделиться статистикой',`<div id="preview"></div><p>${games.length>5?'На картинке — общее время и пять игр, в которые вы играли дольше всего. ':''}Скопируйте картинку и вставьте в Telegram через Ctrl + V.</p>
- <div class="modalbuttons">${btn('save','Сохранить PNG','download')}${btn('copy','Скопировать','copy','primary')}</div>`);
+ modal('share',tr('Поделиться статистикой','Share stats'),`<div id="preview"></div><p>${games.length>5?tr('На картинке — общее время и пять игр, в которые вы играли дольше всего. ','The image shows total playtime and your five most played games. '):''}${tr('Скопируйте картинку и вставьте в Telegram через Ctrl + V.','Copy the image and press Ctrl + V to paste it into Telegram.')}</p>
+ <div class="modalbuttons">${btn('save',tr('Сохранить PNG','Save PNG'),'download')}${btn('copy',tr('Скопировать','Copy'),'copy','primary')}</div>`);
  $('#preview').append(image)
 }
 function go(where){
@@ -469,6 +592,7 @@ document.addEventListener('click',e=>{
  switch(a){
    case 'home':case 'history':case 'catalog':go(a);break;
    case 'settings':settings();break;
+   case 'update':case 'language':send(a,{key:b.dataset.key});break;
    case 'details':details(b.dataset.id);break;
    case 'addHours':addHours(b.dataset.key);break;
    case 'cancelHours':if(selected)details(selected.id);else settings();break;
@@ -482,7 +606,7 @@ document.addEventListener('click',e=>{
      $('.popup').hidden=!open;break;
    }
    case 'setLauncher':launcher=b.dataset.key||'';expanded=false;render();$('main').scrollTop=0;break;
-   case 'allTime':case 'setPeriod':expanded=false;period=Number(b.dataset.p||0);render();$('main').scrollTop=0;break;
+   case 'allTime':case 'setPeriod':pendingToday=false;expanded=false;period=Number(b.dataset.p||0);render();$('main').scrollTop=0;break;
    case 'search':searching=true;title();$('#searchBox').focus();break;
    case 'clear':search='';searching=false;render();break;
    case 'dismiss':closeModal();break;
@@ -490,8 +614,8 @@ document.addEventListener('click',e=>{
    case 'copy':case 'save':send(a,{png:artwork.toDataURL('image/png').split(',')[1]});break;
    case 'entry':case 'rule':entry(b.dataset.id,a==='rule');break;
    case 'rename':
-     modal('add','Название игры',`<label>Steam #${esc(selected.id.slice(1))}<input maxlength="90" value="${esc(selected.name)}" id="customName"></label>
-       <div class="modalbuttons">${btn('dismiss','Отмена')}${btn('saveName','Сохранить',null,'primary')}</div>`);
+     modal('add',tr('Название игры','Game title'),`<label>Steam #${esc(selected.id.slice(1))}<input maxlength="90" value="${esc(selected.name)}" id="customName"></label>
+       <div class="modalbuttons">${btn('dismiss',tr('Отмена','Cancel'))}${btn('saveName',tr('Сохранить','Save'),null,'primary')}</div>`);
      $('#customName').select();break;
    case 'saveName':
      if($('#customName').value.trim()){send('rename',{id:selected.id,name:$('#customName').value.trim()});closeModal()}
@@ -534,6 +658,24 @@ $('#resize').addEventListener('mousedown',e=>{
  }
 });
 window.chrome.webview.addEventListener('message',({data:d})=>{
+ if(d.type==='reopen'||d.reopen){
+   pendingToday=false;
+   const next=initialPeriod(d.reopen?d:state);
+   const rebuild=tab!=='home'||expanded||period!==next||searching||search||launcher||day!==startOfPeriod(1);
+   day=startOfPeriod(1);
+   if(modalKind)closeModal();
+   clearTimeout(toastTimer);
+   $('#toast').classList.remove('show');
+   const popup=$('.popup');
+   if(popup)popup.hidden=true;
+   tab='home';expanded=false;period=next;searching=false;search='';binding='';launcher='';
+   $('main').scrollTop=0;
+   if(d.type==='reopen'){
+     state.update=d.update;updateBadge();
+     if(rebuild)render();
+     return
+   }
+ }
  if(d.type==='theme'){
    document.documentElement.style.setProperty('--bg',d.tint);
    document.documentElement.classList.toggle('glass',d.glass);
@@ -549,13 +691,30 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
  if(d.type==='picked'&&modalKind==='add'&&$('#fileName')){
    $('#fileName').textContent=d.file;$('#fileName').dataset.ready='1';$('#gameName').value=binding||d.name;$('[data-a="add"]').disabled=false
  }
+ if(d.type==='update'&&state){
+   const reveal=!state.update?.latest&&d.update?.latest;
+   state.update=d.update;updateBadge();
+   if(modalKind==='settings'){
+     settings();
+     if(reveal)$('#modal .modalbody').scrollTop=0
+   }
+ }
  if(d.type==='state'){
    if(!state||state.profile!==d.profile){
+     pendingToday=false;
      if(modalKind)closeModal();
      search='';searching=false;binding='';
      expanded=false;launcher='';period=initialPeriod(d);
+   }else if(!d.reopen&&!period&&!initialPeriod(state)&&initialPeriod(d)){
+     // Select Today once when tracking first starts in an already-open window.
+     // Subsequent syncs must leave a manually chosen period alone.
+     pendingToday=true
    }
-   state=d;render();
+   const localize=!state||d.language!==state.language;
+   state=d;
+   if(localize)applyLanguage();
+   updateBadge();
+   render();
    if(modalKind==='settings')settings()
  }
 });
@@ -590,6 +749,10 @@ setInterval(()=>{
      if(local)local.textContent=localLabel(g.history.reduce((sum,s)=>sum+s.seconds,0),g.history.length)
    }
    for(const el of $$(`[data-time="${g.id}"]`)){el.innerHTML=formatted(g.seconds,true);el.title=clock(g.seconds)}
+   for(const el of $$(`[data-recent="${g.id}"]`)){
+     const label=recentPlay(g);
+     if(el.textContent!==label)el.textContent=label
+   }
    const s=g.history.find(s=>s.live);
    for(const el of $$(`[data-session="${sessionKey(s)}"]`))el.textContent=clock(s.seconds)
  }

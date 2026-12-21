@@ -9,3 +9,6 @@ roblox commons/4/4b/Roblox_Logo_2022.svg
 starrail en/8/8e/Honkai_Star_Rail_logo.svg
 genshin en/5/5d/Genshin_Impact_logo.svg
 zzz en/d/d2/Zenless_Zone_Zero_curved_box_logo.svg
+g616C616E2077616B652032 commons/c/cc/Alan_Wake_II_vertical_logo.svg
+s2807960 commons/e/e6/Battlefield_6_logo.svg
+s1665460 commons/e/ee/EFootball_logo.svg

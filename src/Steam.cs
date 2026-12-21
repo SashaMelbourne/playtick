@@ -222,15 +222,22 @@ namespace Playtick {
         }
 
         readonly Dictionary<string,string> assets = new Dictionary<string,string>();
+        static readonly Regex LogoFile = new Regex(@"^logo(?:_[a-z]+)?(?:_2x)?\.png$",RegexOptions.IgnoreCase);
         public string Logo(string id) {
             string file;
             if (assets.TryGetValue(id,out file) && File.Exists(file)) return file;
             if (!Regex.IsMatch(id,@"^s\d+$")) return null;
+            // Optional, offline, per-game replacements. Only Steam app IDs may name files here.
+            file=Path.Combine(Program.Home,"logos",id+".png");
+            if (File.Exists(file)) return file;
             string dir=Path.Combine(root,"appcache","librarycache",id.Substring(1));
             if (!Directory.Exists(dir)) return null;
             var sub=Directory.GetDirectories(dir).Where(x=>Regex.IsMatch(Path.GetFileName(x),"^[a-fA-F0-9]{40}$"));
-            var logo=sub.Concat(new[]{dir}).Select(x=>Path.Combine(x,"logo.png")).Where(File.Exists)
-                .OrderByDescending(x=>File.GetLastWriteTimeUtc(x)).FirstOrDefault();
+            var logo=sub.Concat(new[]{dir}).SelectMany(x=>Directory.EnumerateFiles(x,"logo*.png"))
+                .Where(x=>LogoFile.IsMatch(Path.GetFileName(x)))
+                .OrderByDescending(x=>x.EndsWith("_2x.png",StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(x=>Path.GetFileName(x)=="logo.png" || Path.GetFileName(x)=="logo_2x.png")
+                .ThenByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
             if (logo!=null) assets[id]=logo;
             return logo;
         }

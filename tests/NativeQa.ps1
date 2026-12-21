@@ -8,17 +8,15 @@ try {
   $compiler="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
   $params=@('/nologo','/utf8output','/optimize+','/platform:x64','/codepage:65001','/target:exe',
     '/main:Playtick.NativeQa',"/out:$out/NativeQa.exe",'/win32icon:tools/brand.ico',
-    '/r:System.Web.Extensions.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
+    '/r:System.Web.Extensions.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.IO.Compression.dll',
     '/res:tools/brand-tray.ico,tray','/res:tools/brand-tray-dark.ico,tray-dark',
     '/res:src/non-games.txt,software','/res:src/steam-names.gz,names','/res:tools/brand.ico,icon',
     '/res:src/catalog.txt,catalog','/res:ui/fonts/jb-bold.ttf,ui/fonts/jb-bold.ttf',
     '/res:ui/fonts/jb-medium.ttf,ui/fonts/jb-medium.ttf')
-  foreach ($lib in 'Microsoft.Web.WebView2.Core','Microsoft.Web.WebView2.WinForms') {
-    $file=".build/webview/lib/net462/$lib.dll"
-    $params+="/r:$file"
-    Copy-Item -LiteralPath $file -Destination $out
-  }
-  & $compiler @params 'src\*.cs' 'tests\NativeQa.cs'
+  $file=".build/webview/lib/net462/Microsoft.Web.WebView2.Core.dll"
+  $params+="/r:$file"
+  Copy-Item -LiteralPath $file -Destination $out
+  & $compiler @params 'src\*.cs' 'tests\NativeQa.cs' 'tests\XboxQa.cs'
   if ($LASTEXITCODE) {throw 'Native QA did not compile'}
   # Store files live alongside this test binary. No external database, game or network needed.
   @'
@@ -52,6 +50,35 @@ putTime.run('gog_123',40);
 putTime.run('gog_900',2);putPiece.run('gog_900',1,JSON.stringify("Just a string"));
 putTime.run('gog_999',1);putPiece.run('gog_999',1,'{');
 db.close();
+function xboxFixture(name, accounts) {
+  const cache=new DatabaseSync(path.join(base,name+'.db'));
+  cache.exec('CREATE TABLE AsyncCache(scope TEXT,scopeVersion INTEGER,key TEXT,value TEXT,PRIMARY KEY(scope,scopeVersion,key))');
+  const put=cache.prepare('INSERT INTO AsyncCache VALUES (?,?,?,?)');
+  for(const uid of accounts){
+    put.run('user_profile',1,uid,'{}');
+    const row=(k,id,obj,v=1)=>put.run('achievements',v,k+'_'+uid+'_'+id,JSON.stringify(obj));
+    const stat=(value,xuid=uid)=>({name:'MinutesPlayed',xuid,value});
+    row('titleInfo',20,{titleId:'20',name:'Call of Duty®'});
+    row('userStats',20,[stat('150'),stat(100),stat(5000,'7'),{xuid:uid,name:'Kills',value:9000}]);
+    row('achievements',21,[{title:{id:'21',name:'Test game'}}]);
+    row('userStats',21,[stat(45)]);
+    row('titleInfo',22,{titleId:'22',name:'Unplayed'});
+    row('userStats',22,[stat('0'),stat(-1),stat(4000000000000),stat('1:02')]);
+    row('titleInfo',23,{titleId:'88',name:'Bad join'});
+    row('userStats',23,[stat(300)]);
+    row('userStats',24,[stat(410)]);
+    put.run('achievements',1,'userStats_'+uid+'_25','[{');
+    row('titleInfo',26,{titleId:'26',name:'No time available'});
+    // Data in another version of the cache must not be added to this one.
+    row('titleInfo',20,{titleId:'20',name:'Call of Duty®'},2);
+    row('userStats',20,[stat('120')],2);
+  }
+  cache.close();
+}
+xboxFixture('xbox',['111']);
+xboxFixture('xbox-other',['222']);
+xboxFixture('xbox-both',['111','222']);
+xboxFixture('xbox-empty',[]);
 const epic=path.join(base,'epic');
 const key='a'.repeat(32),foreign='b'.repeat(32);
 const save=(dir,file,obj)=>fs.writeFileSync(path.join(dir,file),JSON.stringify(obj));

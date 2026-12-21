@@ -30,29 +30,33 @@ namespace Playtick {
             label=new Font(fonts.Families[0],13f*scale,FontStyle.Regular,GraphicsUnit.Pixel);
             AutoSize=false;
             Size=new Size(Px(252),5*Px(36)+Px(9)+2*Px(6));
-            Add("open","Открыть Playtick",app.ShowWindow).Margin=new Padding(0,Px(6)-2,0,0);
-            pause=Add("pause","Приостановить запись",()=>app.Toggle("paused"));
-            timer=Add("timer","Таймер поверх игры",()=>app.Toggle("widget"));
-            sync=Add("sync","Обновить статистику",()=>app.Sync(true));
+            Add("open",app.ShowWindow).Margin=new Padding(0,Px(6)-2,0,0);
+            pause=Add("pause",()=>app.Toggle("paused"));
+            timer=Add("timer",()=>app.Toggle("widget"));
+            sync=Add("sync",()=>app.Sync(true));
             Items.Add(new ToolStripSeparator {AutoSize=false,Size=new Size(Width,Px(9))});
-            Add("exit","Выйти",app.Stop);
+            Add("exit",app.Stop);
             Opening+=(s,e)=>{
                 UpdateState(app.data);
                 glass=WindowGlass.Apply(Handle,out tint,0xcd);
             };
         }
-        ToolStripMenuItem Add(string key,string text,Action action) {
-            var item=new ToolStripMenuItem(text,null,(s,e)=>action()) {
+        ToolStripMenuItem Add(string key,Action action) {
+            var item=new ToolStripMenuItem("",null,(s,e)=>action()) {
                 Name=key,AutoSize=false,Size=new Size(Width,Px(36)),Margin=Padding.Empty
             };
             Items.Add(item);
             return item;
         }
         public void UpdateState(Data data) {
-            pause.Text=data.paused?"Возобновить запись":"Приостановить запись";
+            Items["open"].Text=Lang.T("Открыть Playtick","Open Playtick");
+            pause.Text=data.paused?Lang.T("Возобновить запись","Resume tracking"):Lang.T("Приостановить запись","Pause tracking");
+            timer.Text=Lang.T("Таймер поверх игры","In-game timer");
+            sync.Text=Lang.T("Обновить статистику","Refresh stats");
+            Items["exit"].Text=Lang.T("Выйти","Quit");
             pause.Tag=data.paused;
             timer.Checked=data.widget;
-            sync.Enabled=data.steam || data.epic || data.galaxy;
+            sync.Enabled=data.steam || data.epic || data.galaxy || data.xbox;
         }
         protected override void Dispose(bool disposing) {
             if (disposing && !disposed) {

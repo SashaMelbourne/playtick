@@ -26,11 +26,12 @@ namespace Playtick {
         public List<Session> sessions = new List<Session>();
         public List<Rule> rules = new List<Rule>();
         public bool widget = true, steam = true, motion = true, paused;
-        bool epicEnabled=true, galaxyEnabled=true;
-        internal bool hasEpicSetting,hasGalaxySetting;
+        bool epicEnabled=true, galaxyEnabled=true, xboxEnabled=true;
+        internal bool hasEpicSetting,hasGalaxySetting,hasXboxSetting;
         public bool epic {get {return epicEnabled;} set {epicEnabled=value;hasEpicSetting=true;}}
         public bool galaxy {get {return galaxyEnabled;} set {galaxyEnabled=value;hasGalaxySetting=true;}}
-        public string epicAccount;
+        public bool xbox {get {return xboxEnabled;} set {xboxEnabled=value;hasXboxSetting=true;}}
+        public string epicAccount,xboxAccount;
         public long sync;
         public void AddGame(string id, string name) {
             Game game;
@@ -52,12 +53,13 @@ namespace Playtick {
             string dir=Path.GetDirectoryName(file);
             var data=Read();
             // Never opt another Steam profile into this user's other stores.
-            if ((!data.hasEpicSetting || !data.hasGalaxySetting) &&
+            if ((!data.hasEpicSetting || !data.hasGalaxySetting || !data.hasXboxSetting) &&
                 (switching || Directory.GetDirectories(Path.GetDirectoryName(dir)).Any(p=>
                     !p.Equals(dir,StringComparison.OrdinalIgnoreCase) && (File.Exists(Path.Combine(p,"statistics.json")) ||
                     File.Exists(Path.Combine(p,"statistics.json.bak")))))) {
                 if (!data.hasEpicSetting) data.epic=false;
                 if (!data.hasGalaxySetting) data.galaxy=false;
+                if (!data.hasXboxSetting) data.xbox=false;
             }
             return data;
         }
@@ -75,7 +77,7 @@ namespace Playtick {
                     return data;
                 } catch (Exception) {}
             }
-            throw new InvalidDataException("Не удалось прочитать статистику. Файлы сохранены в " + Path.GetDirectoryName(file));
+            throw new InvalidDataException(Lang.T("Не удалось прочитать статистику. Файлы сохранены в ","Could not read your stats. Files are in ") + Path.GetDirectoryName(file));
         }
         public void Write(Data data) {
             string temp = file + ".tmp";

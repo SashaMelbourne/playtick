@@ -7,6 +7,7 @@ namespace Playtick {
     class Entry {
         public string id, name, color;
         public string[] processes;
+        public bool vector { get { return Catalog.Logo(id).EndsWith(".svg"); } }
     }
     static class Catalog {
         public static readonly Dictionary<string,Entry> All = new Dictionary<string,Entry>();

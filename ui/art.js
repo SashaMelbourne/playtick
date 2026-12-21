@@ -12,7 +12,6 @@ const colors={
 };
 function hash(id){let n=0; for(const c of id)n=(n*31+c.charCodeAt(0))>>>0;return n}
 function palette(g){
- if(g.name==='Alan Wake 2')return colors.mint;
  return colors[catalog.get(g.id)?.color]||Object.values(colors)[hash(g.id)%9]
 }
 function surface(w,h){
@@ -98,49 +97,51 @@ function lightField(g,width,height,large=false) {
 }
 
 const logos=new Map();
+let logoPixels=0;
+const whiteMarks=new Set(['s730','valorant','fortnite','roblox','genshin','s289070','s1295660','s292030','g616C616E2077616B652032']);
+// Keep the shaded emblems and the colored portions of two-tone logos intact.
+const brighterMarks=new Map([['s766570',2.65],['s1172710',1.6],['s2198510',2],['s752590',1.6],['s3919760',1.8]]);
+const twoToneMarks=new Set(['s1551360','s1293830','s1644960','s231350']);
 async function loadLogo(id) {
- if(logos.has(id))return logos.get(id);
+ if(logos.has(id)){
+   const hit=logos.get(id);
+   logos.delete(id);logos.set(id,hit);
+   return hit.job
+ }
  const job=(async()=>{
    try {
      const img=new Image();img.src='/art/'+id;
      await img.decode();
-     // Small vector icons need enough pixels for both the dashboard and the poster.
-     const k=Math.min(Math.max(1,256/Math.max(img.naturalWidth,img.naturalHeight)),
-                      800/img.naturalWidth,490/img.naturalHeight);
+     // Keep the 2x Steam artwork. Only vector files gain detail when enlarged.
+     const k=Math.min(catalog.get(id)?.vector?Infinity:1,1280/img.naturalWidth,960/img.naturalHeight);
      const w=Math.ceil(k*img.naturalWidth),h=Math.ceil(k*img.naturalHeight);
      const c=surface(w,h),a=c.getContext('2d');
+     a.imageSmoothingQuality='high';
      a.drawImage(img,0,0,w,h);
      const pixels=a.getImageData(0,0,w,h),d=pixels.data;
-     const forza=id==='s1551360'||id==='s1293830';
-     // This EXE contains a black wordmark printed on a solid light tile.
-     // Use just the lettering if that version of its icon is installed.
-     const wake=id.startsWith('g')&&state?.games.some(g=>g.id===id&&g.name==='Alan Wake 2')&&d[3]===255&&d[1]>120;
-     const paper=d[1];
-     let l=w,r=0,t=h,b=0,sum=0,lightPixels=0,count=0;
+     const darkInk=twoToneMarks.has(id);
+     let l=w,r=0,t=h,b=0,sum=0,lightPixels=0,count=0,min=255,max=0;
      for(let i=0;i<d.length;i+=4){
-       if(wake){
-         d[i+3]*=1-d[i+1]/paper;
-         d[i]=d[i+1]=d[i+2]=255
-       }
        if(d[i+3]<45)continue;
        const x=i/4%w,y=Math.floor(i/4/w);
        l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
        const peak=Math.max(d[i],d[i+1],d[i+2]);
-       if(forza && peak<60)d[i]=d[i+1]=d[i+2]=255;
+       min=Math.min(min,d[i],d[i+1],d[i+2]);max=Math.max(max,peak);
+       if(darkInk && peak<60)d[i]=d[i+1]=d[i+2]=255;
        if(peak>128)lightPixels++;
        count++;
        sum+=.3*d[i]+.6*d[i+1]+.1*d[i+2];
      }
-     if(!count)return null;
+     if(!count || (count>w*h*.99 && max-min<4))return null;
      const logo=surface(r-l+1,b-t+1),ctx=logo.getContext('2d');
      // Silhouette only transparent wordmarks. A dark icon can still contain
      // bright lettering or colored detail that would vanish with its background.
      const isMask=count<logo.width*logo.height*.85;
-     if(forza||wake)a.putImageData(pixels,0,0);
-     const whiteMark=['s730','valorant','fortnite','roblox','genshin','s1091500','s289070','s1295660','s292030'].includes(id);
-     if(isMask && (whiteMark || lightPixels<count*.005))
+     if(darkInk)a.putImageData(pixels,0,0);
+     if(isMask && (whiteMarks.has(id) || lightPixels<count*.005))
        ctx.filter='brightness(0) invert(1)';
-     else if(isMask && sum/count<76)ctx.filter='brightness(1.45)';
+     else if(brighterMarks.has(id) || (isMask && sum/count<76))
+       ctx.filter='brightness('+(brighterMarks.get(id)||1.45)+')';
      ctx.drawImage(c,-l,-t);
      if(id==='s231670'){
        // The Steam artwork includes a rectangular burst behind the wordmark.
@@ -154,8 +155,18 @@ async function loadLogo(id) {
      return logo;
    } catch {return null}
  })();
- logos.set(id,job);
- if(logos.size>54)logos.delete(logos.keys().next().value);
+ const item={job,pixels:0};
+ logos.set(id,item);
+ job.then(img=>{
+   if(logos.get(id)!==item)return;
+   item.pixels=img?img.width*img.height:0;
+   logoPixels+=item.pixels;
+   // Bound decoded memory as well as entry count, including after a long scroll.
+   while(logoPixels>9e6 || logos.size>54){
+     const first=logos.keys().next().value;
+     logoPixels-=logos.get(first).pixels;logos.delete(first)
+   }
+ });
  return job;
 }
 function initials(name){
@@ -165,13 +176,45 @@ function initials(name){
 function placeLogo(ctx,logo,name,cx,cy,maxw,maxh) {
  ctx.save();ctx.shadowColor='#08081955';ctx.shadowBlur=maxh*.23;
  if(logo){
-   const f=Math.min(maxw/logo.width,maxh/logo.height);
-   ctx.drawImage(logo,cx-logo.width*f/2,cy-logo.height*f/2,logo.width*f,logo.height*f);
+   const mark=fitLogo(logo,maxw,maxh);
+   ctx.drawImage(mark,Math.round(cx-mark.width/2),Math.round(cy-mark.height/2));
  }else{
    ctx.fillStyle='#fffe';ctx.font=`600 ${maxh*.88}px JetBrainsMono`;
    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(initials(name),cx,cy,maxw);
  }
  ctx.restore()
+}
+// Downsample in stages to retain thin strokes. Never magnify a small EXE icon.
+function fitLogo(source,width,height){
+ const k=Math.min(1,width/source.width,height/source.height);
+ const w=Math.max(1,Math.round(source.width*k)),h=Math.max(1,Math.round(source.height*k));
+ let mark=source;
+ while(mark.width>w||mark.height>h){
+   const next=surface(Math.max(w,mark.width/2),Math.max(h,mark.height/2));
+   const ctx=next.getContext('2d');
+   ctx.imageSmoothingQuality='high';
+   ctx.drawImage(mark,0,0,next.width,next.height);
+   mark=next;
+ }
+ return mark;
+}
+function mountLogo(target,source){
+ // Track the box in physical pixels, independent of hover transforms. A move
+ // between monitors or a grid resize always samples the original artwork.
+ const canvas=surface(1,1);
+ target.replaceChildren(canvas);
+ const observer=new ResizeObserver(([entry])=>{
+   if(!canvas.isConnected){observer.disconnect();return}
+   const dpr=window.devicePixelRatio||1;
+   const box=entry.devicePixelContentBoxSize?.[0];
+   const mark=fitLogo(source,box?.inlineSize??entry.contentRect.width*dpr,
+                           box?.blockSize??entry.contentRect.height*dpr);
+   canvas.width=mark.width;canvas.height=mark.height;
+   canvas.style.width=mark.width/dpr+'px';canvas.style.height=mark.height/dpr+'px';
+   canvas.getContext('2d').drawImage(mark,0,0);
+ });
+ target.logoObserver=observer;
+ observer.observe(target,{box:'device-pixel-content-box'});
 }
 // Reuse recent surfaces when a sync, filter change or scroll remounts the same game.
 // Keep the background cache bounded independently of the Steam library size.
@@ -217,10 +260,7 @@ function prepareCard(el){
  loadLogo(g.id).then(img=>{
    if(!target?.isConnected||!el.dataset.drawn)return;
    if(!img){target.textContent=initials(g.name);return}
-   if(!img.isConnected){target.replaceChildren(img);return}
-   const copy=surface(img.width,img.height);
-   copy.getContext('2d').drawImage(img,0,0);
-   target.replaceChildren(copy);
+   mountLogo(target,img);
  });
  if(el.classList.contains('detailhero'))el.prepend(cardSurface(el,g));
  if(el.classList.contains('card')){
@@ -234,8 +274,10 @@ const cardObserver=new IntersectionObserver(entries=>{
    if(isIntersecting&&intersectionRatio>0)prepareCard(el);
    else if(el.dataset.drawn){
      waitingForPaint.delete(el);
+     const target=el.querySelector('.logo');
+     target?.logoObserver?.disconnect();
      if(el.classList.contains('card'))unmountCard(el);
-     else el.querySelector('.logo')?.replaceChildren();
+     else if(target){target.replaceChildren();delete target.logoObserver}
      delete el.dataset.drawn;
    }
  }
@@ -254,7 +296,7 @@ function writing(ctx,text,x,y,font,color,align='left',maxW=2000) {
 function posterTime(ctx,seconds,x,y,size,limit,total=false) {
  // Match the dashboard's baselines. Explicit optical gaps keep the units next
  // to their values instead of giving every space a full monospace advance.
- const units=formatted(seconds).split(/(\d[\d\u202f]*)/).map(s=>s.trim()).filter(Boolean);
+ const units=formatted(seconds).split(/(\d[\d,\u202f]*)/).map(s=>s.trim()).filter(Boolean);
  ctx.save();
  ctx.translate(x,y);
  const parts=units.map((s,i)=>{
@@ -293,7 +335,7 @@ async function poster(games,seconds,period) {
  writing(ctx,'Playtick',101,78,'600 36px',ink);
  writing(ctx,period,1146,75,'400 27px','#bdbac9','right');
  posterTime(ctx,seconds,50,182,76,795,true);
- writing(ctx,games.length+' '+plural(games.length,'игра','игры','игр'),1146,182,'400 34px','#c8c7d2','right',268);
+ writing(ctx,num(games.length)+' '+gameNoun(games.length),1146,182,'400 34px','#c8c7d2','right',268);
  const gap=18,span=1096,full=H-289;
  const split=count===1?1:count===3?.55:.5;
  top.forEach((g,i)=>{

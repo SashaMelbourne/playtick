@@ -28,6 +28,10 @@ namespace Playtick {
         static bool Set(IntPtr h,int key,int value) {
             return DwmSetWindowAttribute(h,key,ref value,4)==0;
         }
+        public static void RemoveFrame(IntPtr h) {
+            Set(h,DWMWA_WINDOW_CORNER_PREFERENCE,1); // The overlay supplies its own alpha mask.
+            Set(h,DWMWA_BORDER_COLOR,DWMWA_COLOR_NONE);
+        }
         static bool Acrylic(IntPtr h,uint tint) {
             // The desktop backdrop fades to solid grey on deactivation. A tinted
             // accent policy keeps the material on the window across focus changes.

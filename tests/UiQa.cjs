@@ -12,6 +12,12 @@ const scripts = [...read('index.html').matchAll(/<script src="\/([^"]+)"/g)]
 const noon = new Date(2026,0,9,12).getTime() / 1000;
 const midnight = new Date(2026,0,9).getTime() / 1000;
 const game = (id,extra=0) => ({id,name:id,extra,last:0});
+test('artwork keeps its aspect ratio and never enlarges a raster source',()=>{
+    const f=fixture();
+    assert.ok(f.run('(()=>{const tiny=surface(71,104);return fitLogo(tiny,500,260)===tiny})()'));
+    assert.equal(f.run('(()=>{const mark=fitLogo(surface(1280,720),160,100);return mark.width+"x"+mark.height})()'),'160x90');
+    assert.equal(f.run('(()=>{const mark=fitLogo(surface(680,960),280,138);return mark.width+"x"+mark.height})()'),'98x138');
+});
 const session = (id,start,end) => ({id,start,end});
 
 function fixture(data={}) {
@@ -69,6 +75,29 @@ function fixture(data={}) {
         typeSearch(value){listeners.input({target:{id:'searchBox', value}})} };
 }
 
+test('update prompts use native state, explicit install and cancellation while playing',()=>{
+    const f=fixture({update:{version:'1.1.0',status:'idle'}});
+    const sheet=()=>f.node('#modal').innerHTML;
+    const send=(status,latest='1.2.0')=>f.message({type:'update',update:{version:'1.1.0',latest,status}});
+    f.click('settings');
+    assert.doesNotMatch(sheet(),/updateBanner/);
+    f.click('update',{key:'check'});
+    assert.deepEqual({...f.sent.at(-1)},{action:'update',key:'check'});
+    send('available');
+    assert.match(sheet(),/Доступна версия 1\.2\.0/);
+    assert.match(f.node('.controls [data-a="settings"]').title,/обновление/);
+    f.click('update',{key:'install'});
+    assert.deepEqual({...f.sent.at(-1)},{action:'update',key:'install'});
+    send('downloading');
+    assert.doesNotMatch(sheet(),/data-key="install"/);
+    send('waiting');
+    assert.match(sheet(),/после выхода из игры/);
+    f.click('update',{key:'cancel'});
+    assert.deepEqual({...f.sent.at(-1)},{action:'update',key:'cancel'});
+    send('current',null);
+    assert.doesNotMatch(sheet(),/updateBanner/);
+    assert.equal(f.node('.controls [data-a="settings"]').title,'Настройки');
+});
 test('HTML scripts connect to the host, CSS fonts exist, empty state offers no export',()=>{
     const f=fixture();
     assert.equal(f.sent[0].action,'ready');
@@ -89,6 +118,120 @@ test('opening a profile prefers Today for local sessions, including an overnight
     assert.equal(f.run('current.total'),3660);
     f.push({profile:3,games:[gameA],sessions:[session('A',noon,noon)]});
     assert.equal(f.run('period'),0);
+});
+test('opening from the tray reuses the overview and resets transient views and filters',()=>{
+    const f=fixture({profile:1,games:[game('A',3600)]});
+    f.run('const firstView=current');
+    f.message({type:'reopen',update:{status:'available',latest:'1.2.0'}});
+    assert.ok(f.run('current===firstView'));
+    assert.match(f.node('.controls [data-a="settings"]').title,/обновление/);
+    f.run("go('catalog');search='demo';searching=true;expanded=true;launcher='steam';settings()");
+    f.message({type:'reopen',update:{status:'current'}});
+    assert.ok(f.run("tab==='home'&&!expanded&&!search&&!searching&&!launcher&&!modalKind"));
+    assert.equal(f.run('current.total'),3600);
+    f.push({profile:1,games:[game('A',3600)],sessions:[session('A',noon-90,noon)],reopen:true});
+    assert.equal(f.run('period'),1);
+    assert.equal(f.run('current.total'),90);
+    f.advance(86400);
+    f.message({type:'reopen'});
+    assert.equal(f.run('period'),0);
+    assert.equal(f.run('current.total'),3690);
+});
+test('first activity changes an open overview to Today once, including a session recorded while away',()=>{
+    const data={profile:3,games:[game('A',3600)]};
+    const f=fixture(data);
+    const live=session('A',noon,noon);
+    assert.equal(f.run('period'),0);
+    f.push({...data,sessions:[live],active:[live]});
+    assert.equal(f.run('period'),1);
+    f.advance(90);
+    assert.equal(f.run('current.total'),90);
+    f.click('setPeriod',{p:'0'});
+    f.push({...data,sessions:[session('A',noon,noon+90)]});
+    assert.equal(f.run('period'),0);
+    assert.equal(f.run('current.total'),3690);
+    const other=fixture(data);
+    other.click('history');
+    other.push({...data,sessions:[session('A',noon-900,noon)]});
+    assert.equal(other.run('tab'),'history');
+    other.click('home');
+    assert.equal(other.run('period'),1);
+    assert.equal(other.run('current.total'),900);
+});
+test('first session waits for an open dialog and respects explicit filters',()=>{
+    const data={profile:3,games:[game('A',3600)]};
+    const fresh={...data,sessions:[session('A',noon-300,noon)]};
+    const f=fixture(data);
+    f.click('settings');
+    f.push(fresh);
+    assert.equal(f.run('modalKind'),'settings');
+    f.click('dismiss');
+    assert.equal(f.run('period'),1);
+    const other=fixture(data);
+    other.click('setPeriod',{p:'2'});
+    other.push(fresh);
+    assert.equal(other.run('period'),2);
+});
+test('all-time cards show measured time today above the total without adding store imports',()=>{
+    const a=game('A',54000),b=game('B',86400);
+    const data={games:[a,b],sessions:[
+      {...session('A',midnight-60,midnight+1800),source:'epic'},
+      {...session('A',noon-7200,noon),source:'steam'}
+    ]};
+    const f=fixture(data);
+    const recent=()=>f.run("recentPlay(current.games.find(g=>g.id==='A'))");
+    assert.equal(recent(),'');
+    f.click('allTime');
+    assert.equal(f.run('current.games[0].id'),'B');
+    assert.equal(f.run('recentPlay(current.games[0])'),'');
+    assert.equal(recent(),'Сегодня 2 часа 30 минут');
+    assert.equal(f.run('current.games[1].seconds'),63060);
+    f.click('setLauncher',{key:'epic'});
+    assert.equal(recent(),'Сегодня 30 минут');
+    f.click('setLauncher',{key:'steam'});
+    assert.equal(recent(),'Сегодня 2 часа');
+    f.push({...data,language:'en'});
+    assert.equal(recent(),'Today 2 hours');
+    f.advance(86400);
+    assert.equal(recent(),'Yesterday 2 h 0 min');
+});
+test('yesterday and older dates total all sessions on the last played day, per launcher',()=>{
+    const yesterday=+new Date(2026,0,8)/1000;
+    const f=fixture({games:[game('A',54000)],sessions:[
+        {...session('A',midnight-332,midnight),source:'bnet'},
+        {...session('A',yesterday-3600,yesterday),source:'steam'},
+        {...session('A',yesterday+60,yesterday+4899),source:'bnet'},
+        {...session('A',yesterday+5000,yesterday+5060),source:'xbox'}
+    ]});
+    const label=()=>f.run('recentPlay(current.games[0])');
+    assert.equal(label(),'Вчера 1 ч 27 мин');
+    assert.equal(f.run('current.total'),54000+3600+5171+60);
+    f.click('setLauncher',{key:'bnet'});
+    assert.equal(label(),'Вчера 1 ч 26 мин');
+    f.click('setLauncher',{key:'xbox'});
+    assert.equal(label(),'Вчера 1 мин');
+    f.click('setLauncher',{key:'bnet'});
+    f.advance(86400);
+    assert.match(label(),/^8 янв.* 1 ч 26 мин$/);
+});
+test('yesterday clips an overnight session and adds seconds before rounding',()=>{
+    const start=+new Date(2026,0,8)/1000;
+    const f=fixture({games:[game('A')],sessions:[
+        session('A',start-3600,start+29),session('A',start+120,start+152)
+    ]});
+    assert.equal(f.run('recentPlay(current.games[0])'),'Вчера 1 мин');
+    assert.equal(f.run('current.total'),3661);
+});
+test('live session caption advances by the second and resets at local midnight',()=>{
+    const live=session('A',noon-1,noon);
+    const f=fixture({games:[game('A',60)],active:[live],sessions:[live]});
+    f.click('allTime');
+    const label=()=>f.run('recentPlay(current.games[0])');
+    assert.equal(label(),'Сегодня 1 секунда');
+    f.advance(61);
+    assert.equal(label(),'Сегодня 1 минута');
+    f.advance(43200-61+2);
+    assert.equal(label(),'Сегодня 2 секунды');
 });
 test('a just-started session opens Today and sync preserves manual period selection',()=>{
     const live=session('A',noon,noon);
@@ -148,6 +291,25 @@ test('Epic + Xbox show together, filter applies to poster, dates use only local 
     assert.equal(f.run('tab="history";stats().total'),61);
     assert.equal(f.run('state.epic=false;state.galaxy=false;tab="home";period=0;stats().total'),661);
 });
+test('Xbox cache, Galaxy, manual hours and native playtime use one Xbox baseline per game',()=>{
+    const data={profile:9,xbox:true,xboxStatus:'ok',galaxy:true,games:[
+        {...game('s1938090',1800),imports:{xbox:{extra:7000},'galaxy:xbox':{extra:6900},'manual:xbox':{extra:6500}}}],
+        sessions:[{...session('s1938090',midnight-300,midnight-100),source:'xbox'},
+            {...session('s1938090',midnight-90,midnight-10),source:'bnet'}]};
+    const f=fixture(data);
+    assert.equal(f.run('current.games.length'),1);
+    assert.equal(f.run('current.total'),9080);
+    assert.equal(f.run('current.totals.xbox'),7200);
+    assert.equal(f.run('current.totals.bnet'),80);
+    assert.equal(f.run('current.totals.steam'),1800);
+    f.click('setLauncher',{key:'xbox'});
+    assert.equal(f.run('current.total'),7200);
+    f.push({...data,xbox:false});
+    assert.equal(f.run('current.total'),7100);
+    f.push({...data,xbox:false,galaxy:false});
+    assert.equal(f.run('current.total'),6700);
+    assert.equal(f.run('tab="history";stats().total'),200);
+});
 test('an installed copy with no playtime is labelled without inventing hours',()=>{
     const f=fixture({installed:[{id:'s1938090',source:'bnet'}],games:[game('s1938090',3600)]});
     f.run('details("s1938090")');
@@ -183,6 +345,57 @@ test('multiple long sessions, Russian declension and duration formats',()=>{
     assert.equal(f.run('formatted(7200)'),'2 ч 0 мин');
     assert.equal(f.run('clock(360061)'), '100:01:01');
     assert.equal(f.run('[1,2,5,11,14,21,32,111].map(n=>plural(n,"а","б","в")).join("")'),'абвввабв');
+});
+test('switch languages in settings without losing period, launcher or session history',()=>{
+    const data={profile:9,language:'ru',games:[game('Main',3600)],
+        sessions:[{...session('Main',noon-61,noon),source:'steam'}]};
+    const f=fixture(data);
+    f.click('setPeriod',{p:'2'});
+    f.click('setLauncher',{key:'steam'});
+    f.click('settings');
+    f.click('language',{key:'en'});
+    assert.deepEqual({...f.sent.at(-1)},{action:'language',key:'en'});
+    f.push({...data,language:'en'});
+    assert.equal(f.run('document.documentElement.lang'),'en');
+    assert.equal(f.run('modalKind'),'settings');
+    assert.match(f.node('#modal').innerHTML,/Settings[\s\S]*Language[\s\S]*In-game timer/);
+    assert.match(f.node('#modal').innerHTML,/data-key="en" aria-pressed="true"/);
+    assert.match(f.node('#tabs').innerHTML,/Overview[\s\S]*History[\s\S]*Catalog/);
+    assert.equal(f.run('scope()'),'7 days · Steam');
+    assert.equal(f.run('current.total'),61);
+    f.click('dismiss');
+    f.click('details',{id:'Main'});
+    assert.match(f.node('#modal').innerHTML,/Last played[\s\S]*9 January 2026[\s\S]*1 min · 1 session/);
+    f.click('dismiss');
+    f.click('history');
+    assert.match(f.node('#heading').innerHTML,/1 session/);
+    assert.match(f.node('#content').innerHTML,/9 January 2026/);
+    f.click('settings');
+    f.click('language',{key:'ru'});
+    f.push(data);
+    assert.equal(f.run('document.documentElement.lang'),'ru');
+    assert.match(f.node('#modal').innerHTML,/Настройки/);
+    assert.match(f.node('#heading').innerHTML,/1 сессия/);
+    assert.equal(f.run('scope()'),'7 дней · Steam');
+});
+test('English launch uses English units, forms, plurals and shared PNG labels',async()=>{
+    const f=fixture({language:'en',games:[game('Beta',3600360),game('Dash',61)]});
+    assert.equal(f.run('formatted(47)'),'47 s');
+    assert.equal(f.run('formatted(3600360)'),'1,000 h 6 min');
+    assert.equal(f.run('gameNoun(1)+","+gameNoun(21)'),'game,games');
+    assert.equal(f.run('sessionNoun(1)+","+sessionNoun(21)'),'session,sessions');
+    assert.match(f.node('#heading').innerHTML,/2 games/);
+    await f.run('share(false)');
+    const labels=f.node('#preview').child.labels;
+    for (const text of ['All time','2 games','1,000','h','min'])assert.ok(labels.includes(text),text);
+    assert.match(f.node('#modal').innerHTML,/Share stats[\s\S]*Save PNG/);
+    f.click('dismiss');
+    f.click('settings');f.click('addHours');f.click('saveHours');
+    assert.equal(f.node('#hoursError').textContent,'Enter a game title.');
+    assert.doesNotMatch(f.node('#modal').innerHTML,/[а-яё]/i);
+    f.click('dismiss');f.click('catalog');f.click('addGame');
+    assert.match(f.node('#modal').innerHTML,/Choose an .exe file/);
+    assert.doesNotMatch(f.node('#modal').innerHTML,/[а-яё]/i);
 });
 test('overview shows the top ten, but counting, sharing and search use every game',async()=>{
     const games=Array.from({length:15},(_,i)=>game('Title-'+(i+1),300+i));
@@ -365,7 +578,7 @@ test('settings toggles retain the sheet on refresh, pause and sync dispatch dist
     const f=fixture(data);
     f.click('settings');
     assert.match(f.node('#modal').innerHTML,/Не удалось прочитать данные/);
-    for (const key of ['autostart','widget','motion','steam','epic','galaxy']){
+    for (const key of ['autostart','widget','motion','steam','epic','galaxy','xbox']){
         f.click('toggle',{key});
         assert.deepEqual({...f.sent.at(-1)},{action:'toggle',key});
     }
@@ -378,6 +591,24 @@ test('settings toggles retain the sheet on refresh, pause and sync dispatch dist
     assert.match(f.node('#tracking').innerHTML,/На паузе/);
     f.click('sync');
     assert.equal(f.sent.at(-1).action,'sync');
+});
+test('Xbox settings explain an empty cache or account mismatch in both languages',()=>{
+    const data={steam:false,epic:false,galaxy:false,xbox:true,xboxStatus:'empty'};
+    const f=fixture(data);
+    f.click('settings');
+    const modal=()=>f.node('#modal').innerHTML;
+    assert.match(modal(),/Откройте статистику игры в приложении Xbox/);
+    assert.match(modal(),/data-a="sync"/);
+    f.push({...data,xboxStatus:'account'});
+    assert.match(modal(),/Выбран другой профиль Xbox/);
+    f.push({...data,language:'en',xboxStatus:'account'});
+    assert.match(modal(),/A different Xbox profile is active/);
+    f.push({...data,language:'en'});
+    assert.match(modal(),/Open game stats in the Xbox app/);
+    f.push({...data,language:'en',xboxStatus:'ok'});
+    assert.match(f.node('#status').innerHTML,/data-a="sync"[^>]*>Xbox/);
+    f.push({...data,language:'en',xbox:false});
+    assert.doesNotMatch(modal(),/data-a="sync"|Open game stats/);
 });
 test('manual hours reject invalid values, preserve the form, and send valid seconds once',()=>{
     const f=fixture();
@@ -500,6 +731,20 @@ test('closed or failed export cannot reopen a modal, copying and saving use the 
     assert.equal(f.node('#modal').open,false);
     assert.equal(f.run('!!artwork'),false);
     assert.match(f.node('#toast').textContent,/Не удалось/);
+});
+test('catalog keeps EXEs searchable and in tooltips and details, without a second line or arrows',()=>{
+    const f=fixture();
+    f.message({type:'catalog',items:[{id:'one',name:'A & B',processes:['demo','demo64']},{id:'two',name:'Other',processes:[]}]});
+    f.click('catalog');
+    f.typeSearch('Demo64.exe');
+    assert.match(f.node('#heading').innerHTML,/1 игра/);
+    const html=f.node('#content').innerHTML;
+    assert.match(html,/title="A &amp; B · demo\.exe, demo64\.exe"/);
+    assert.match(html,/aria-haspopup="dialog"/);
+    assert.doesNotMatch(html,/<svg|<h3/);
+    assert.equal(html.replace(/<[^>]*>/g,'').trim(),'A &amp; B');
+    f.click('entry',{id:'one'});
+    assert.match(f.node('#modal').innerHTML,/demo\.exe, demo64\.exe/);
 });
 test('catalog binding uses the chosen name, handles late file responses and sends no local path',()=>{
     const f=fixture();

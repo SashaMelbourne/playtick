@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Playtick")]
 [assembly: AssemblyProduct("Playtick")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.6.0")]
 namespace Playtick {
     static class Program {
         public static string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Playtick");
@@ -23,7 +23,7 @@ namespace Playtick {
         }
         static Assembly Load(object sender,ResolveEventArgs e) {
             var name=new AssemblyName(e.Name).Name;
-            if (name=="Microsoft.Web.WebView2.Core" || name=="Microsoft.Web.WebView2.WinForms")
+            if (name=="Microsoft.Web.WebView2.Core")
                 return Assembly.Load(Bytes(name));
             return null;
         }
@@ -36,10 +36,18 @@ namespace Playtick {
                 Home=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"testing");
                 Check.Run(args);
 #else
+                if (args.Length>0 && args[0]=="--apply-update") {
+                    UpdateInstaller.Apply(args);
+                    return;
+                }
                 bool first;
                 using (var signal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\Playtick.Open.1",out first)) {
                     if (!first) {signal.Set();return;}
-                    using (var app=new Tray(args.Contains("--tray"),signal)) Application.Run(app);
+                    using (var app=new Tray(args.Contains("--tray"),signal)) {
+                        UpdateInstaller.CleanupAfterRestart(args);
+                        if (args.Contains("--update-failed")) app.updater.FailedRestart();
+                        Application.Run(app);
+                    }
                 }
 #endif
             } catch (Exception ex) {
@@ -47,6 +55,8 @@ namespace Playtick {
                 Console.Error.WriteLine(ex);
                 Environment.ExitCode=1;
 #else
+                Environment.ExitCode=1;
+                if (args.Contains("--cleanup-update")) return; // Let the waiting helper restore the prior build.
                 MessageBox.Show(ex.Message,"Playtick",MessageBoxButtons.OK,MessageBoxIcon.Error);
 #endif
             }
@@ -63,7 +73,7 @@ namespace Playtick {
                 if (File.Exists(path) || !File.Exists(exe)) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 IntPtr handle;
-                SHDefExtractIcon(exe,0,0,out handle,IntPtr.Zero,128);
+                SHDefExtractIcon(exe,0,0,out handle,IntPtr.Zero,256);
                 try {
                     using (var icon=handle==IntPtr.Zero?Icon.ExtractAssociatedIcon(exe):Icon.FromHandle(handle))
                     using (var bmp=icon.ToBitmap()) bmp.Save(path,ImageFormat.Png);
@@ -75,7 +85,7 @@ namespace Playtick {
     sealed class Tray : ApplicationContext {
         readonly NotifyIcon tray;
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer {Interval=1000};
-        readonly EventWaitHandle open;
+        readonly RegisteredWaitHandle openWait;
         public Steam steam;
         public Detector detector;
         public Tracker track;
@@ -83,15 +93,30 @@ namespace Playtick {
         Store store;
         Widget widget;
         public Dashboard window;
+        const int KeepWindowSeconds=300;
+        Dashboard parked;
+        long parkedAt;
         internal readonly TrayMenu menu;
+        internal readonly Updater updater;
+        internal bool Quitting {get{return quitting;}}
+        internal bool CanUpdate() {
+            if (quitting || locked || asleep || track.active.Count!=0) return false;
+            try {return detector.Scan(data).Count==0;}
+            catch {return false;}
+        }
+        internal void SaveBeforeUpdate() {
+            Save();
+            if (saveFailed) throw new IOException();
+        }
         long nextSync,nextSave,nextScan,nextLibrary;
         bool locked, asleep, quitting;
         string shownId;
         Dictionary<string,SteamTime> merged;
-        public string epicStatus="missing", galaxyStatus="missing";
-        long galaxyStamp;
-        List<Played> galaxyRows,mergedEpic,mergedGalaxy;
-        public string error="";
+        public string epicStatus="missing", galaxyStatus="missing", xboxStatus="missing";
+        long galaxyStamp,xboxStamp;
+        List<Played> galaxyRows,mergedEpic,mergedGalaxy,xboxRows,mergedXbox;
+        bool saveFailed;
+        public string error {get{return saveFailed?Lang.T("Не удалось сохранить статистику на диск","Could not save your stats to disk"):"";}}
         public readonly Icon icon;
         readonly Icon monoWhite,monoBlack;
         void SetTheme(object sender,UserPreferenceChangedEventArgs args) {
@@ -110,7 +135,8 @@ namespace Playtick {
             }
         }
         public Tray(bool hidden,EventWaitHandle signal) {
-            open=signal;
+            updater=new Updater(this);
+            Lang.Load();
             steam=new Steam(Steam.GetRoot());
             detector=new Detector(steam);
             nextLibrary=Tracker.Now+120;
@@ -121,17 +147,31 @@ namespace Playtick {
             monoBlack=new Icon(Program.Asset("tray-dark"),pixels,pixels);
             tray=new NotifyIcon {Text="Playtick"};
             SetTheme(null,null);
+#if !TEST
+            // Automated WebView checks must not add a second, identical tray icon.
             tray.Visible=true;
+#endif
             SystemEvents.UserPreferenceChanged+=SetTheme;
             menu=new TrayMenu(this);
             tray.ContextMenuStrip=menu;
             tray.MouseClick+=(s,e)=>{if (e.Button==MouseButtons.Left) ShowWindow();};
             widget=new Widget();
+            if (signal!=null) {
+                // A second launch should open the window without waiting for the tracking timer.
+                openWait=ThreadPool.RegisterWaitForSingleObject(signal,(state,timedOut)=>{
+                    try {widget.BeginInvoke(new Action(delegate {if (!quitting) ShowWindow();}));}
+                    catch (InvalidOperationException) { /* Already shutting down. */ }
+                },null,Timeout.Infinite,false);
+            }
             SystemEvents.SessionSwitch+=SessionSwitch;
             SystemEvents.PowerModeChanged+=Power;
             SystemEvents.SessionEnding+=Ending;
-            timer.Tick+=(s,e)=>Pulse();
+            timer.Tick+=(s,e)=>{Pulse();updater.Tick(Tracker.Now);};
             Sync(false);
+#if TEST
+            // Fixture-driven views must not start a second recorder over a real game.
+            if (Check.StaticPreview) return;
+#endif
             Pulse();
             Push();
             if (!hidden) ShowWindow();
@@ -155,14 +195,15 @@ namespace Playtick {
         }
         void Ending(object s,SessionEndingEventArgs e) {Finish();}
         void Save() {
-            try {store.Write(data); error="";} catch (Exception) {error="Не удалось сохранить статистику на диск";}
+            try {store.Write(data); saveFailed=false;} catch (Exception) {saveFailed=true;}
             nextSave=Tracker.Now+15;
         }
         void Finish() {track.Tick(Tracker.Now,new Dictionary<string,string>());Save();}
-        public void Commit() {mergedEpic=mergedGalaxy=null;Save();Push();}
+        public void Commit() {mergedEpic=mergedGalaxy=mergedXbox=null;Save();Push();}
         public void Stop() {
             if (quitting) return;
             quitting=true;
+            if (openWait!=null) openWait.Unregister(null);
             timer.Stop();
             Finish();
             tray.Visible=false;
@@ -171,26 +212,61 @@ namespace Playtick {
             SystemEvents.SessionEnding-=Ending;
             SystemEvents.UserPreferenceChanged-=SetTheme;
             if (window!=null) window.Close();
+            ReleaseParked();
             tray.Dispose(); menu.Dispose(); widget.Dispose(); timer.Dispose(); icon.Dispose();
             monoWhite.Dispose(); monoBlack.Dispose();
             ExitThread();
         }
+        internal bool Park(Dashboard source) {
+            if (quitting || source!=window) return false;
+            parked=source;
+            window=null;
+            parkedAt=Tracker.Now;
+            return true;
+        }
+        internal void ExpireParked(long now) {
+            if (parked!=null && (locked || asleep || now<parkedAt || now-parkedAt>=KeepWindowSeconds)) ReleaseParked();
+        }
+        void ReleaseParked() {
+            var old=parked;
+            parked=null;
+            if (old!=null) old.Dispose();
+        }
         public void ShowWindow() {
+            ExpireParked(Tracker.Now);
+            if (parked!=null) {
+                var previous=parked;
+                parked=null;
+                window=previous;
+                if (!previous.Wake()) {
+                    window=null;
+                    previous.Dispose();
+                }
+            }
             if (window==null || window.IsDisposed) {
                 window=new Dashboard(this);
-                window.FormClosed+=(s,e)=>window=null;
+                window.FormClosed+=(s,e)=>{if (window==s) window=null;};
             }
             if (window.WindowState==FormWindowState.Minimized) window.WindowState=FormWindowState.Normal;
+#if TEST
+            if (Check.StaticPreview) {
+                window.ShowInTaskbar=false;
+                window.Opacity=0;
+                window.Show();
+                return;
+            }
+#endif
             window.Show(); window.Activate();
         }
         public void Push() {
             if (window!=null) window.Push();
+            if (parked!=null) parked.NeedsRefresh=true;
             menu.UpdateState(data);
         }
         void Pulse() {
             if (quitting) return;
-            if (open!=null && open.WaitOne(0)) ShowWindow();
             long now=Tracker.Now;
+            ExpireParked(now);
             bool scanDue=now>=nextScan || now+3<nextScan;
             string account=scanDue?steam.ActiveProfile():null;
             if (now>=nextSync || now+90<nextSync || (account!=null && account!=steam.profile)) Sync(false);
@@ -208,7 +284,7 @@ namespace Playtick {
                         // Active sessions were skipped on import. Reconcile all
                         // clocks on exit even if the launcher files are unchanged.
                         merged=null;
-                        mergedEpic=mergedGalaxy=null;
+                        mergedEpic=mergedGalaxy=mergedXbox=null;
                         nextSync=Math.Min(nextSync,now+6);
                     }
                     foreach (var id in found.Keys) {
@@ -225,7 +301,7 @@ namespace Playtick {
             }
             if (track.active.Count==0) {
                 if (widget.Visible) widget.Hide();
-                tray.Text="Playtick"+(data.paused?" · На паузе":"");
+                tray.Text="Playtick"+(data.paused?Lang.T(" · На паузе"," · Paused"):"");
                 shownId=null;
             } else {
                 if (detector.focused!=null && track.active.ContainsKey(detector.focused)) shownId=detector.focused;
@@ -240,7 +316,7 @@ namespace Playtick {
         public void Sync(bool manual) {
             nextSync=Tracker.Now+60;
             bool wasConnected=steam.connected,changed=false;
-            string oldEpic=epicStatus,oldGalaxy=galaxyStatus;
+            string oldEpic=epicStatus,oldGalaxy=galaxyStatus,oldXbox=xboxStatus;
             try {
                 // Session files and manual EXE rules belong to the current account
                 // even when that account has disabled the import of Steam totals.
@@ -251,10 +327,13 @@ namespace Playtick {
                     var newData=profile.ReadProfile(true);
                     var newDetector=new Detector(other);
                     Finish();
+                    ReleaseParked();
                     steam=other;
                     detector=newDetector;
                     store=profile;
                     track=new Tracker(newData);
+                    xboxRows=mergedXbox=null;
+                    xboxStatus="missing";
                     nextScan=0;nextLibrary=Tracker.Now+120;merged=null;galaxyRows=mergedEpic=mergedGalaxy=null;changed=true;
                 }
                 var rows=data.steam?steam.Read(manual):null;
@@ -273,7 +352,7 @@ namespace Playtick {
                 }
             } catch (Exception) {epicStatus="error";}
             if (data.galaxy) try {
-                long stamp=Math.Max(File.GetLastWriteTimeUtc(Galaxy.FileName).Ticks,File.GetLastWriteTimeUtc(Galaxy.FileName+"-wal").Ticks);
+                long stamp=LauncherDb.Stamp(Galaxy.FileName);
                 if (manual || galaxyRows==null || stamp!=galaxyStamp) {
                     galaxyRows=Galaxy.Read(Galaxy.FileName);
                     galaxyStamp=stamp;
@@ -288,13 +367,27 @@ namespace Playtick {
                     mergedGalaxy=galaxyRows;
                 }
             } catch (Exception) {galaxyStatus="error";}
-            bool available=(data.steam && steam.connected) || (data.epic && epicStatus=="ok") || (data.galaxy && galaxyStatus=="ok");
+            if (data.xbox) try {
+                long stamp=LauncherDb.Stamp(Xbox.FileName);
+                if (manual || xboxRows==null || stamp!=xboxStamp) {
+                    string before=data.xboxAccount;
+                    xboxRows=Xbox.Read(Xbox.FileName,data,out xboxStatus);
+                    xboxStamp=stamp;
+                    changed|=before!=data.xboxAccount;
+                }
+                if (xboxRows!=null && xboxRows.Count>0 && (manual || changed || xboxRows!=mergedXbox)) {
+                    changed|=track.Merge(xboxRows);
+                    mergedXbox=xboxRows;
+                }
+            } catch (Exception) {xboxRows=null;xboxStatus="error";}
+            bool available=(data.steam && steam.connected) || (data.epic && epicStatus=="ok") || (data.galaxy && galaxyStatus=="ok")
+                || (data.xbox && xboxStatus=="ok");
             if (changed || (manual && available)) {
                 if (available) data.sync=Tracker.Now;
                 Save();
             }
-            if (manual || changed || wasConnected!=steam.connected || oldEpic!=epicStatus || oldGalaxy!=galaxyStatus) Push();
-            if (manual && window!=null) window.Notify(available?"Статистика обновлена":"Не найдена локальная статистика. Откройте лаунчер.");
+            if (manual || changed || wasConnected!=steam.connected || oldEpic!=epicStatus || oldGalaxy!=galaxyStatus || oldXbox!=xboxStatus) Push();
+            if (manual && window!=null) window.Notify(available?Lang.T("Статистика обновлена","Stats updated"):Lang.T("Не найдена локальная статистика. Откройте лаунчер.","No local stats found. Open your launcher."));
         }
         public void Toggle(string key) {
             switch(key) {
@@ -304,6 +397,7 @@ namespace Playtick {
                 case "steam":data.steam=!data.steam; if(data.steam) Sync(true); break;
                 case "epic":data.epic=!data.epic; if(data.epic) Sync(true); break;
                 case "galaxy":data.galaxy=!data.galaxy; if(data.galaxy) Sync(true); break;
+                case "xbox":data.xbox=!data.xbox; if(data.xbox) Sync(true); break;
                 case "autostart":Autostart=!Autostart;break;
                 default:return;
             }

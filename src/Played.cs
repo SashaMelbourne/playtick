@@ -28,6 +28,7 @@ namespace Playtick {
         public static string Key(string name) {
             string key=Regex.Replace(name.Normalize(NormalizationForm.FormC).ToLowerInvariant(),@"[^\p{L}\p{Nd}+]","");
             switch (key) {
+                case "alanwakeii":return "alanwake2";
                 case "callofdutyhq":case "callofdutywarzone":case "callofdutywarzone20":return "callofduty";
                 case "fortnitebattleroyale":return "fortnite";
                 default:return key;

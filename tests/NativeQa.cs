@@ -47,6 +47,20 @@ namespace Playtick {
       using(var menu=new TrayMenu(tray))
       using(var widget=new Widget())
       using(var icon=new NotifyIcon {Visible=false}) {
+        Lang.Load();
+        Check(Lang.Code=="ru","Russian remains the default");
+        Lang.Set("en");
+        Lang.Set("fr");
+        Lang.Load();
+        menu.UpdateState(new Data {paused=true});
+        Check(Lang.English && menu.Items["open"].Text=="Open Playtick" &&
+              menu.Items["pause"].Text=="Resume tracking" && menu.Items["timer"].Text=="In-game timer",
+              "Windows user language persists across profiles and updates the tray menu");
+        Lang.Set("ru");
+        Lang.Load();
+        menu.UpdateState(new Data());
+        Check(!Lang.English && menu.Items["pause"].Text=="Приостановить запись" &&
+              menu.Items["exit"].Text=="Выйти","Switching back to Russian also persists");
         typeof(Tray).GetField("menu",priv).SetValue(tray,menu);
         typeof(Tray).GetField("widget",priv).SetValue(tray,widget);
         typeof(Tray).GetField("tray",priv).SetValue(tray,icon);
@@ -60,9 +74,9 @@ namespace Playtick {
         tray.data.steam=true;
         tray.Sync(true);
         Check(tray.steam.profile==b && tray.data.games["s730"].extra==6000,"Switch profiles with Steam totals on");
-        Check(!tray.data.epic && !tray.data.galaxy,"A second Steam account must opt in to other stores");
+        Check(!tray.data.epic && !tray.data.galaxy && !tray.data.xbox,"A second Steam account must opt in to other stores");
         var third=new Store(Path.Combine(Program.Home,"profiles","90000000102")).ReadProfile();
-        Check(!third.epic && !third.galaxy,"A cold launch with another account must also opt in");
+        Check(!third.epic && !third.galaxy && !third.xbox,"A cold launch with another account must also opt in");
         var oldDir=Path.Combine(Program.Home,"profiles","90000000103");
         var oldStore=new Store(oldDir);
         File.WriteAllText(Path.Combine(oldDir,"statistics.json"),@"{""games"":{},""sessions"":[],""rules"":[],""widget"":true,""steam"":true}");
@@ -114,6 +128,17 @@ namespace Playtick {
       Check(get("Crashlands",Path.Combine(crashlands,"Crashlands.exe"))!=null,"Games containing Crash are not crash handlers");
       Check(get("game",game.Replace(@"\CS\",@"\CS2\"))==null,"No shared folder prefix collision");
       Check(get("VALORANT-Win64-Shipping","")=="valorant","Catalog detection without path");
+      Check(get("AlanWake2","")==Detector.Id("Alan Wake 2") &&
+        new GameKeys(null).Resolve("Alan Wake II")==Detector.Id("Alan Wake 2"),"Alan Wake 2 keeps existing library IDs");
+      string art=Path.Combine(Program.Home,"appcache","librarycache","42");
+      string localized=Path.Combine(art,"logo_russian.png");
+      string hires=Path.Combine(art,new string('a',40),"logo_2x.png");
+      Directory.CreateDirectory(Path.GetDirectoryName(hires));
+      File.WriteAllText(localized,"");
+      Check(steam.Logo("s42")==localized,"Recognize localized Steam logos");
+      File.WriteAllText(Path.Combine(art,"logo.png"),"");
+      File.WriteAllText(hires,"");
+      Check(new Steam(Program.Home).Logo("s42")==hires,"Prefer high-density artwork in cache subfolders");
       rules.Add(new Rule{id="custom",path=game,name="Mine"});
       Check(get("game",game)=="custom","Manual game takes priority");
       Check(get("VALORANT-Win64-Shipping",game)=="custom","Manual rule overrides built-in");
@@ -179,6 +204,9 @@ namespace Playtick {
       try {Check(store.Read().sessions.Count==2,"Keep valid backup after first recovered save");}
       catch(InvalidDataException){Check(false,"Keep valid backup after first recovered save");}
       Check(Widget.Format(3661)=="01:01:01","Overlay duration");
+      Check(Widget.DisplayTime(0)=="00:00" && Widget.DisplayTime(3599)=="59:59" &&
+        Widget.DisplayTime(3600)=="1:00:00" && Widget.DisplayTime(360000)=="100:00:00",
+        "Compact overlay grows only when the hour changes width");
       Program.CacheIcon("qa",Application.ExecutablePath);
       Check(File.Exists(Program.IconPath("qa")),"EXE icon");
       var sourceStore=new Store(Path.Combine(Program.Home,"corrupt-import"));
@@ -396,6 +424,8 @@ namespace Playtick {
       Directory.CreateDirectory(Program.Home);
       typeof(EpicLibrary).GetField("Root").SetValue(null,Path.Combine(Program.Home,"epic"));
       typeof(Galaxy).GetField("FileName").SetValue(null,Path.Combine(Program.Home,"galaxy-fixture.db"));
+      typeof(Xbox).GetField("FileName").SetValue(null,Path.Combine(Program.Home,"xbox.db"));
+      XboxQa.Run(Check);
       if (args.Contains("--benchmark")) { Benchmark();return fails; }
       StorageTest();DetectTest();ProfileTest();CheckStores();CheckClock();
       Console.WriteLine("{0}/{1} checks passed",checks-fails,checks);

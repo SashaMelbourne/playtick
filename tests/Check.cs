@@ -11,6 +11,7 @@ using Microsoft.Web.WebView2.Core;
 namespace Playtick {
     static class Check {
         public static Size CopiedSize;
+        public static bool StaticPreview;
         static void Assert(bool condition,string context) {
             if (!condition) throw new Exception(context);
             Console.WriteLine("OK "+context);
@@ -28,11 +29,14 @@ namespace Playtick {
               window.sheet=surface(8*150,Math.ceil(catalog.size/8)*90);
               const paint=sheet.getContext('2d');
               paint.fillStyle='#10131b';paint.fillRect(0,0,sheet.width,sheet.height);
-              [...catalog.keys()].forEach((id,index)=>loadLogo(id).then(img=>{
-                if(!img){failedImages.push(id);return}
+              window.auditCatalog=async()=>{
+              for(const [index,id] of [...catalog.keys()].entries()){
+                const img=await loadLogo(id);
+                loadedImages++;
+                if(!img){failedImages.push(id);continue}
                 const x=index%8*150,y=Math.floor(index/8)*90;
-                const k=Math.min(120/img.width,55/img.height);
-                paint.drawImage(img,x+75-img.width*k/2,y+32-img.height*k/2,img.width*k,img.height*k);
+                const thumb=fitLogo(img,120,55);
+                paint.drawImage(thumb,x+75-Math.round(thumb.width/2),y+32-Math.round(thumb.height/2));
                 paint.fillStyle='#ccc';paint.textAlign='center';paint.font='12px monospace';
                 paint.fillText(id,x+75,y+80);
                 // A successfully decoded image can still be a featureless white tile.
@@ -40,8 +44,9 @@ namespace Playtick {
                 let white=0;
                 for(let i=0;i<px.length;i+=4)
                   if(Math.min(px[i],px[i+1],px[i+2],px[i+3])>=248)white++;
-                if(white>img.width*img.height*.9)failedImages.push(id);
-              }).finally(()=>loadedImages++))");
+                if(white>img.width*img.height*.9 || (img.width<400 && img.height<280))failedImages.push(id);
+              }};
+              auditCatalog()");
             for(int i=0;i<80&&await Eval("loadedImages===catalog.size")!="true";i++)await Task.Delay(150);
             Console.WriteLine("Logo check: "+await Eval("[loadedImages,failedImages]"));
             if(saveSheet) {
@@ -50,12 +55,60 @@ namespace Playtick {
                 await Eval("document.querySelector('main').scrollTop=document.querySelector('main').scrollHeight");
                 await Snap("catalog-end");
             }
-            Assert(await Eval("loadedImages===catalog.size && !failedImages.length")=="true","all logos decoded and free of blank white tiles");
+            Assert(await Eval("loadedImages===catalog.size && !failedImages.length")=="true","all logos decoded with sufficient detail and no blank white tiles");
+            Assert(await Eval("logoPixels<=9e6 && logos.size<=54")=="true","bounded artwork cache");
+        }
+        static async Task CheckLibrary() {
+            await Eval(@"window.auditDone=false;window.noArt=[];window.librarySheets=[];
+                (async()=>{let grid;
+                for(const [i,g] of state.games.entries()){
+                    if(i%90===0){
+                        grid=surface(1500,Math.ceil(Math.min(90,state.games.length-i)/10)*94).getContext('2d');
+                        grid.fillStyle='#10131b';grid.fillRect(0,0,grid.canvas.width,grid.canvas.height);
+                        grid.font='11px monospace';grid.fillStyle='#aab4bb';grid.textAlign='center';
+                        librarySheets.push(grid.canvas)
+                    }
+                    const mark=await loadLogo(g.id);
+                    if(!mark)noArt.push(g.id);
+                    const x=(i%10)*150+75,y=Math.floor(i%90/10)*94;
+                    placeLogo(grid,mark,g.name,x,y+34,129,56);
+                    grid.fillText(g.id,x,y+82,140)
+                }
+                auditDone=true})()");
+            for(int i=0;i<240&&await Eval("auditDone")!="true";i++)await Task.Delay(150);
+            Console.WriteLine("Library [games, missing]: "+await Eval("[state.games.length,noArt]"));
+            Assert(await Eval("auditDone && logoPixels<=9e6 && logos.size<=54")=="true","full library scanned with bounded cache");
+            int sheets=Int32.Parse(await Eval("librarySheets.length"));
+            for(int i=0;i<sheets;i++) {
+                string png=await Eval("librarySheets["+i+"].toDataURL().split(',')[1]");
+                File.WriteAllBytes(Path.Combine(dir,"library-"+i+".png"),Convert.FromBase64String(png.Trim('"')));
+            }
+            await Eval(@"window.wake=[...catalog.values()].find(g=>g.name==='Alan Wake 2');
+                state={...state,active:[],sessions:[],games:[{...wake,extra:960,last:1}]};period=0;go('home')");
+            await Snap("logo-hero");
+            var size=await Eval(@"(()=>{const canvas=document.querySelector('.card .logo canvas');
+                return [canvas.width,canvas.height,canvas.clientHeight,devicePixelRatio]})()");
+            Console.WriteLine("Alan Wake 2 [pixels, CSS height, scale]: "+size);
+            Assert(await Eval(@"(()=>{const c=document.querySelector('.card .logo canvas');
+                return c.height>180 && Math.abs(c.height-c.clientHeight*devicePixelRatio)<2 && Math.abs(c.width/c.height-.71)<.01})()")=="true",
+                "Alan Wake 2 is rendered at device resolution, with the original proportions");
+            await Eval(@"state={...state,games:['s1938090','s730',wake.id,'s2807960','s1644960','s1665460'].map((id,i)=>
+                ({...(catalog.get(id)||{id,name:'NBA 2K22'}),extra:[5998,2890,960,900,740,512][i],last:1}))};go('home')");
+            await Snap("logo-grid");
+            await Eval("window.logoPoster=null;poster(current.games,current.total,'Playtick').then(p=>window.logoPoster=p.toDataURL().split(',')[1])");
+            for(int i=0;i<30&&await Eval("!!window.logoPoster")!="true";i++)await Task.Delay(150);
+            File.WriteAllBytes(Path.Combine(dir,"logo-poster.png"),Convert.FromBase64String((await Eval("window.logoPoster")).Trim('"')));
         }
         public static void Run(string[] args) {
+            if (args.Contains("widget")) {CheckWidget();return;}
             if (args.Contains("scan") && Process.GetProcessesByName("Playtick").Length>0)
                 throw new InvalidOperationException("Exit Playtick from the tray before starting the dummy game.");
-            if (args.Contains("preview")) Program.Home=Path.Combine(dir,"preview");
+            StaticPreview=!args.Contains("scan") && (args.Contains("preview") || args.Contains("today") ||
+                args.Contains("glass") || args.Contains("language") || args.Contains("overview"));
+            if (StaticPreview) Program.Home=Path.Combine(dir,"preview-static");
+            if (args.Contains("opening") && args.Contains("overview")) Program.Home=Path.Combine(dir,"opening-overview");
+            if (args.Contains("language")) Program.Home=Path.Combine(dir,"language-test");
+            if (args.Contains("today")) Program.Home=Path.Combine(dir,"today-test");
             Directory.CreateDirectory(Program.Home);
             Assert(Catalog.All.Count>=90 && Catalog.All.Values.All(x=>Program.Asset(Catalog.Logo(x.id))!=null),"bundled logos");
             var test=Steam.ParseTimes("\"UserLocalConfigStore\"{\"Software\"{\"Valve\"{\"Steam\"{\"apps\"{\"730\"{\"LastPlayed\"\"1700000000\"\"Playtime\"\"120\"\"x\"{\"Playtime\"\"21\"}}}}}}}");
@@ -75,10 +128,19 @@ namespace Playtick {
             Assert(store.Read().sessions.Count==3,"atomic roundtrip");
             Program.CacheIcon("testicon",Application.ExecutablePath);
             Assert(File.Exists(Program.IconPath("testicon")),"icon extraction");
-            tray=new Tray(true,null);
+            var signal=args.Contains("opening")?new System.Threading.AutoResetEvent(false):null;
+            tray=new Tray(true,signal);
             Console.WriteLine("Steam: "+tray.steam.connected+"; count: "+tray.data.games.Count+"; unresolved: "+tray.data.games.Values.Count(x=>x.name.StartsWith("Steam #")));
             Console.WriteLine("Found: "+tray.track.active.Count);
             if(args.Contains("unit")){tray.Stop();return;}
+            if(args.Contains("opening")){
+                var begin=new Timer {Interval=1};
+                begin.Tick+=(s,e)=>{begin.Stop();begin.Dispose();MeasureOpening(signal,args.Contains("geometry"));};
+                begin.Start();
+                Application.Run(tray);
+                signal.Dispose();
+                return;
+            }
             if(args.Contains("menu")) {
                 tray.ShowWindow();
                 tray.window.Text="Playtick · Menu test";
@@ -95,6 +157,180 @@ namespace Playtick {
             RunUI(args);
             Application.Run(tray);
         }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct WindowRect {public int left,top,right,bottom;}
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool GetWindowRect(IntPtr window,out WindowRect bounds);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        static extern int GetBitmapBits(IntPtr bitmap,int count,byte[] bits);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        static extern bool DeleteObject(IntPtr bitmap);
+        static void CheckWidgetPixels(Bitmap frame) {
+            // Test the actual premultiplied bytes handed to the Windows compositor.
+            IntPtr bitmap=frame.GetHbitmap(Color.FromArgb(0));
+            int width=frame.Width,height=frame.Height;
+            var data=new byte[width*height*4];
+            try {
+                if(GetBitmapBits(bitmap,data.Length,data)!=data.Length)throw new Exception("Missing timer pixels");
+            } finally {DeleteObject(bitmap);}
+            bool soft=false,solid=false;
+            for(int i=0;i<data.Length;i+=4) {
+                int alpha=data[i+3],x=i/4%width,y=i/4/width;
+                int max=Math.Max(data[i],Math.Max(data[i+1],data[i+2]));
+                if(max>alpha)throw new Exception("Unassociated alpha on timer");
+                if(alpha>245 && max>245)solid=true;
+                if((x==0||x==width-1) && (y==0||y==height-1) && alpha!=0)throw new Exception("Opaque timer corner");
+                if(x<height/4||x>=width-height/4||y<height/6||y>=height-height/6){
+                    if(max>12)throw new Exception("Bright pixel on timer edge");
+                    if(alpha>0 && alpha<120)soft=true;
+                }
+            }
+            int fill=data[4*(width+width/2)+3];
+            if(!solid||!soft||fill<110||fill>155)throw new Exception("Timer text, edge or background opacity: "+fill);
+        }
+        static void CheckWidget() {
+            using (var widget=new Widget())
+            using (var sheet=new Bitmap(960,480))
+            using (var g=Graphics.FromImage(sheet)) {
+                var scales=new[]{1f,1.25f,1.5f,2f};
+                var times=new long[]{0,1387,3661,88582,360000};
+                for(int row=0;row<8;row++) {
+                    float scale=scales[row%4];
+                    using (var back=new System.Drawing.Drawing2D.LinearGradientBrush(new Point(0,0),new Point(sheet.Width,0),
+                        row<4?Color.FromArgb(8,10,14):Color.White,row<4?Color.FromArgb(32,43,59):Color.FromArgb(247,220,194)))
+                        g.FillRectangle(back,0,row*60,sheet.Width,60);
+                    for(int i=0;i<times.Length;i++) {
+                        int x=new[]{85,254,440,641,850}[i],y=row*60+30;
+                        using(var frame=widget.Render(times[i],scale)) {
+                            CheckWidgetPixels(frame);
+                            if(i==1)g.FillRectangle(row<4?Brushes.CornflowerBlue:Brushes.Coral,x,row*60,48,60);
+                            g.DrawImageUnscaled(frame,x-frame.Width/2,y-frame.Height/2);
+                            if(i==1)frame.Save(Path.Combine(dir,"widget-"+row+".png"));
+                        }
+                    }
+                }
+                sheet.Save(Path.Combine(dir,"widget-sheet.png"));
+                Console.WriteLine("OK transparent background, clean edges and solid digits at 100–200% DPI");
+                foreach(long seconds in times) {
+                    widget.UpdateTime(seconds,IntPtr.Zero);
+                    Application.DoEvents();
+                    WindowRect bounds;
+                    if (!GetWindowRect(widget.Handle,out bounds))throw new Exception("No overlay window");
+                    using(var context=widget.CreateGraphics())
+                    using(var frame=widget.Render(seconds,context.DpiX/96f)) {
+                        var actual=Rectangle.FromLTRB(bounds.left,bounds.top,bounds.right,bounds.bottom);
+                        Assert(widget.Visible && widget.TopMost && widget.Region==null && actual.Size==frame.Size,
+                            "layered timer "+Widget.DisplayTime(seconds)+" "+actual+" expected "+frame.Size);
+                    }
+                }
+                widget.Hide();
+                widget.UpdateTime(59,IntPtr.Zero);
+                Assert(widget.Visible,"show after hiding timer");
+            }
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr GetWindow(IntPtr parent,int command);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool AreDpiAwarenessContextsEqual(IntPtr a,IntPtr b);
+        static async Task CheckPlacement(Dashboard form,int pass) {
+            await Task.Delay(200);
+            var controller=form.view;
+            var child=GetWindow(form.Handle,5); // GW_CHILD, the controller's actual surface
+            WindowRect r;
+            if(child==IntPtr.Zero || !GetWindowRect(child,out r))throw new Exception("Missing WebView window");
+            var physical=Rectangle.FromLTRB(r.left,r.top,r.right,r.bottom);
+            var expected=form.RectangleToScreen(form.ClientRectangle);
+            Console.WriteLine("placement {0}: window={1} child={2} scale={3} DOM={4}",pass,expected,physical,
+                controller.RasterizationScale,await Eval("[innerWidth,innerHeight,devicePixelRatio]"));
+            Assert(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(form.Handle),new IntPtr(-4)),"per-monitor V2 host");
+            Assert(controller.BoundsMode==CoreWebView2BoundsMode.UseRawPixels && controller.Bounds==form.ClientRectangle &&
+                controller.ZoomFactor==1 && physical==expected,"WebView fills client area from the top left");
+            Assert(await Eval(@"(()=>{
+                const close=document.querySelector('[data-a=close]').getBoundingClientRect();
+                return close.right<=innerWidth && close.top>=0 && close.left>innerWidth-75 &&
+                  Math.abs(innerWidth*devicePixelRatio-"+expected.Width+@")<2 &&
+                  Math.abs(innerHeight*devicePixelRatio-"+expected.Height+@")<2
+            })()")=="true","viewport scale matches Windows and close button is visible");
+        }
+        static void SimulateDisplayMode(Dashboard form,int width,int height) {
+            // Exercise the real form's message handler without switching the desktop mode.
+            var change=Message.Create(form.Handle,0x007e,new IntPtr(32),new IntPtr((height<<16)|width));
+            typeof(Dashboard).GetMethod("WndProc",System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Instance).Invoke(form,new object[]{change});
+        }
+        static async void MeasureOpening(System.Threading.AutoResetEvent signal,bool geometry) {
+            try {
+                Dashboard prior=null;
+                for(int pass=0;pass<(geometry?5:4);pass++) {
+                    if(pass!=0)await Task.Delay(pass==1?550:1600);
+                    if(pass==1)Console.WriteLine("WebView suspended in tray: "+prior.view.CoreWebView2.IsSuspended);
+                    if(geometry && pass==1) {
+                        var shifted=prior.ClientRectangle;
+                        shifted.Offset(434,217);
+                        prior.view.SetBoundsAndZoomFactor(shifted,1.25);
+                        Assert(prior.view.Bounds==shifted && prior.view.ZoomFactor>1,"simulated shifted and magnified cached surface");
+                    }
+                    if(geometry && pass==2) {
+                        prior.Size=prior.MinimumSize;
+                        prior.Location=new Point(prior.Left+38,prior.Top+24);
+                    }
+                    if(pass==4) {
+                        SimulateDisplayMode(prior,2560,1440);
+                        SimulateDisplayMode(prior,3840,2160);
+                    }
+                    if(pass==3)tray.Push();
+                    var watch=Stopwatch.StartNew();
+                    if(pass==3) {
+                        signal.Set();
+                        while(tray.window==null && watch.ElapsedMilliseconds<2500)await Task.Delay(5);
+                        Assert(tray.window!=null,"launch signal opens the dashboard");
+                    } else tray.ShowWindow();
+                    var form=tray.window;
+                    form.Opacity=0;
+                    if(pass==4)Assert(form!=prior && prior.IsDisposed,"discard cached surface after 1440p to 2160p mode change");
+                    else if(prior!=null)Assert(form==prior && form.view.IsVisible,"reuses and shows the cached window");
+                    long native=watch.ElapsedMilliseconds,web=-1,first=-1,drawn=-1,complete=-1;
+                    while(watch.ElapsedMilliseconds<25000){
+                        if(form.view!=null && form.view.CoreWebView2!=null) {
+                            if(web<0)web=watch.ElapsedMilliseconds;
+                            string n=await Eval(@"(()=>{
+                              if (document.hidden||typeof state==='undefined'||window.awaitingWake||tab!=='home'||period!==initialPeriod(state))return 0;
+                              if (document.querySelector('.empty'))return 3;
+                              if (!document.querySelector('.card .duration'))return 0;
+                              if (!document.querySelector('.card .painting'))return 1;
+                              return document.querySelector('.card[data-drawn] .logo:empty')||waitingForPaint.size||document.fonts.status!=='loaded'||!document.fonts.check('500 30px Doto')?2:3;
+                            })()");
+                            if(n=="1"||n=="2"||n=="3") {
+                                if(first<0)first=watch.ElapsedMilliseconds;
+                                if(n!="1" && drawn<0)drawn=watch.ElapsedMilliseconds;
+                                if(n=="3"){complete=watch.ElapsedMilliseconds;break;}
+                            }
+                        }
+                        await Task.Delay(8);
+                    }
+                    Console.WriteLine("open {0}: form={1} web={2} text={3} surface={4} complete={5} ms",pass,native,web,first,drawn,complete);
+                    Assert(complete>=0,"opening produces visible cards");
+                    if(geometry)await CheckPlacement(form,pass);
+                    if(pass!=0)Assert(!form.view.CoreWebView2.IsSuspended,"renderer resumed");
+                    if(tray.data.games.Count>0)await CheckViewport("pass "+pass);
+                    if(pass==0)await Eval(@"chrome.webview.addEventListener('message',({data})=>{
+                        if(data.type==='reopen'||data.reopen)window.awaitingWake=false;
+                    })");
+                    if(pass==1)await Eval("go('catalog')");
+                    if(pass==2)await Eval("state.games=[];state.sessions=[];state.active=[];render()");
+                    prior=form;
+                    await Eval("window.awaitingWake=true");
+                    await Eval("document.querySelector('[data-a=close]').click()");
+                    for(int i=0;i<60 && tray.window!=null;i++)await Task.Delay(30);
+                    Assert(tray.window==null,"close to tray");
+                }
+                tray.ExpireParked(Tracker.Now+301);
+                Assert(prior.IsDisposed,"releases hidden dashboard after five minutes");
+            } catch(Exception e) {Console.Error.WriteLine(e);Environment.ExitCode=1;}
+            finally {tray.Stop();}
+        }
         static async void CheckMenu(bool inspect) {
             try {
                 await Task.Delay(1300);
@@ -110,7 +346,7 @@ namespace Playtick {
                 }
                 Assert(menu.Items.Cast<ToolStripItem>().All(item=>menu.ClientRectangle.Contains(item.Bounds)),"menu items fit");
                 Assert(((ToolStripMenuItem)menu.Items["timer"]).Checked==tray.data.widget,"widget check");
-                menu.UpdateState(new Data{paused=true,widget=false,steam=false,epic=false,galaxy=false});
+                menu.UpdateState(new Data{paused=true,widget=false,steam=false,epic=false,galaxy=false,xbox=false});
                 Assert(!menu.Items["sync"].Enabled && !((ToolStripMenuItem)menu.Items["timer"]).Checked &&
                        menu.Items["pause"].Text=="Возобновить запись","menu reflects paused, widget off and all imports disabled");
                 menu.UpdateState(tray.data);
@@ -143,9 +379,18 @@ namespace Playtick {
             await Eval("go('home');details('s1938090')");
             await Snap("compact-details");
             Assert(await Eval("$('.detailhero .duration').title===clock(current.total) && $('[data-part=steam]').title===clock(current.totals.steam) && $('.breakdown button').title.startsWith(clock(current.totals.bnet))")=="true","tooltips expose exact seconds including manual readings");
+            Assert(await Eval(@"(()=>{
+                const share=$('.details>.modalbuttons [data-a=shareGame]');
+                window.shareTop=share.getBoundingClientRect().top;
+                return shareTop>=$('.modalbody').getBoundingClientRect().bottom && share.getBoundingClientRect().bottom<$('#modal').getBoundingClientRect().bottom &&
+                    document.elementFromPoint(share.getBoundingClientRect().left+12,shareTop+15).closest('button')===share
+            })()")=="true","Share is fully visible above the bottom inset before scrolling");
             await Eval("document.querySelector('.modalbody').scrollTop=1e6");
             await Snap("compact-sessions");
-            Assert(await Eval("$('.modalbody').scrollTop>0 && $('.modalhead').getBoundingClientRect().top>0 && $('.modalbuttons').getBoundingClientRect().bottom<innerHeight")=="true","header and last actions stay reachable");
+            Assert(await Eval("$('.modalbody').scrollTop>0 && $('.modalhead').getBoundingClientRect().top>0 && $('[data-a=shareGame]').getBoundingClientRect().top===shareTop")=="true","Share stays in place at the end of the session list");
+            await Eval("$('[data-a=shareGame]').click()");
+            for(int i=0;i<30 && await Eval("!!$('#preview canvas')")!="true";i++)await Task.Delay(100);
+            Assert(await Eval("modalKind==='share' && $('#preview canvas').width===1200")=="true","fixed Share action opens the game poster");
             await Eval("closeModal();settings()");
             await Snap("compact-settings");
             Assert(await Eval("(()=>{const b=$('[data-key=motion]');b.focus();settings();return document.activeElement?.dataset.key==='motion' && document.activeElement.getAttribute('role')==='switch'})()")=="true","setting switch keeps keyboard focus");
@@ -169,6 +414,150 @@ namespace Playtick {
             await Eval("closeModal();go('home')");
             tray.window.Size=size;
         }
+        static async Task CheckEnglish() {
+            await Eval("settings();$('button[data-a=language][data-key=en]').click()");
+            for(int i=0;i<30 && await Eval("document.documentElement.lang==='en'")!="true";i++)await Task.Delay(100);
+            Assert(Lang.English && tray.menu.Items["timer"].Text=="In-game timer","English set on Windows host and tray");
+            Assert(await Eval("$('#modalTitle').textContent==='Settings' && $('.controls [data-a=close]').title==='Hide in tray'")=="true","English in settings and title bar");
+            await Eval(@"closeModal();
+                state={...state,active:[],sessions:[],rules:[],installed:[],steam:true,connected:true,epic:true,epicStatus:'ok',galaxy:true,galaxyStatus:'ok',xbox:true,xboxStatus:'ok',
+                games:[{id:'fortnite',name:'Fortnite',extra:3600360,imports:{'manual:xbox':{extra:3661}}},
+                       {id:'s730',name:'Counter-Strike 2',extra:712340},{id:'s1938090',name:'Call of Duty',extra:454311}]};
+                period=0;go('home')");
+            await Snap("english-overview");
+            Assert(await Eval("$('#heading').textContent.includes('3 games') && $('.card .duration').textContent.includes('min')")=="true","English overview and times");
+            await Eval("go('history')");
+            Assert(await Eval(@"(()=>{const link=document.querySelector('.empty [data-a=home]');
+                if (!link) return false;
+                const css=getComputedStyle(link);
+                return css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.borderTopWidth==='0px'})()")=="true",
+                "History empty state has a transparent action");
+            await Snap("english-empty-history");
+            await Eval("go('home')");
+            await Eval("settings()");
+            Assert(await Eval("$('.modalbody').scrollWidth<=$('.modalbody').clientWidth+1")=="true","settings fit the dialog");
+            await Snap("english-settings");
+            await Eval("closeModal(); state.update={version:'1.1.0',latest:'1.2.0',status:'available'};updateBadge()");
+            Assert(await Eval("$('.controls [data-a=settings]').classList.contains('has-update')")=="true","gear indicates a new release");
+            await Snap("update-gear");
+            await Eval("settings()");
+            Assert(await Eval("$('.updateBanner').innerText.includes('1.2.0')&&$('.updateBanner button').textContent.includes('Update')")=="true","English update banner");
+            await Snap("update-en");
+            await Eval("state.language='ru';applyLanguage();render();settings()");
+            await Snap("update-ru");
+            await Eval("state.update={version:'1.1.0',status:'current'};state.language='en';applyLanguage();render();updateBadge();settings()");
+            Assert(await Eval("!$('.updateBanner')&&!$('.controls .has-update')")=="true","no badge or banner for a current version");
+            await Eval("closeModal();details('fortnite')");
+            await Snap("english-details");
+            await Eval("share(false)");
+            for(int i=0;i<40 && await Eval("!!$('#preview canvas')")!="true";i++)await Task.Delay(100);
+            Assert(await Eval("$('#modalTitle').textContent==='Share stats' && $('#preview canvas').width===1200")=="true","English sharing panel and PNG");
+            await Snap("english-share");
+            await Eval("closeModal();settings();$('button[data-a=language][data-key=ru]').click()");
+            for(int i=0;i<30 && await Eval("document.documentElement.lang==='ru'")!="true";i++)await Task.Delay(100);
+            Assert(!Lang.English && await Eval("$('#modalTitle').textContent==='Настройки'")=="true","Russian restored without reload");
+        }
+        static int PeakContrast(string capture,int[] box) {
+            int peak=0;
+            using(var pixels=new Bitmap(Path.Combine(dir,capture+".png"))) {
+                for(int y=box[1];y<box[3];y++)
+                    for(int x=box[0];x<box[2];x++)
+                        peak=Math.Max(peak,Math.Abs(pixels.GetPixel(x,y).G-pixels.GetPixel(x+1,y).G));
+            }
+            return peak;
+        }
+        static async Task CheckGlass() {
+            string area=await Eval(@"(()=>{
+              document.documentElement.classList.add('glass');
+              const sampleGame={id:'s1938090',name:'Call of Duty',extra:5015460};
+              const sampleHistory=[1493,42,182].map((n,i)=>{
+                const start=startOfPeriod(1)+3600*(i+1);
+                return {id:sampleGame.id,start,end:start+n,source:'steam'}
+              });
+              state={...state,language:'ru',games:[sampleGame],sessions:sampleHistory,active:[],installed:[]};
+              applyLanguage();period=1;launcher='';go('history');$('[data-a=period]').click();
+              const b=$('.popup').getBoundingClientRect(),r=$('.row .tail').getBoundingClientRect();
+              return [r.left,r.top,b.right-8,r.bottom].map(v=>Math.round(v*devicePixelRatio))
+            })()");
+            await Snap("glass-history");
+            // A computed blur alone is insufficient on a transparent WebView. Check
+            // the actual contour contrast where the first timestamp sits behind the menu.
+            var box=Store.Json.Deserialize<int[]>(area);
+            int peak=PeakContrast("glass-history",box);
+            Assert(box[2]>box[0]+15 && box[3]>box[1] && peak<15,"no sharp timestamp under glass (peak contrast "+peak+")");
+            string regions=await Eval(@"(()=>{
+              period=0;go('home');details('s1938090');
+              return ['.brand','#total','#tracking'].map(s=>{
+                const r=$(s).getBoundingClientRect(),edge=$('#modal').getBoundingClientRect().left;
+                return [r.left,r.top,Math.min(edge-8,r.right),r.bottom].map(v=>Math.round(v*devicePixelRatio))
+              })
+            })()");
+            await Snap("glass-details");
+            foreach(var region in Store.Json.Deserialize<int[][]>(regions)){
+                int contrast=PeakContrast("glass-details",region);
+                Assert(region[2]>region[0]+15 && contrast<18,"blurred dashboard behind details (peak contrast "+contrast+")");
+            }
+            Assert(await Eval(@"closeModal();$('[data-a=period]').click();
+              ['header','main','footer'].every(s=>getComputedStyle($(s)).filter==='none')")=="true","closing the dialog restores sharp text");
+            Assert(await Eval(@"(()=>{const popup=$('.popup'),root=document.documentElement;
+              const blur=getComputedStyle(popup).backdropFilter.includes('blur(');
+              root.classList.remove('glass');
+              return blur && getComputedStyle(popup).backdropFilter==='none'
+            })()")=="true","period menu respects disabled Windows transparency");
+        }
+        static async Task CheckToday() {
+            var core=tray.window.view.CoreWebView2;
+            var games=Catalog.All.Values.Take(10).Select((e,i)=>new Game{id=e.id,name=e.name,extra=5000000/(i+1)}).ToArray();
+            var sessions=new List<Session>();
+            var noon=new DateTimeOffset(DateTime.Today.AddHours(13)).ToUnixTimeSeconds();
+            await Eval("window.Date=class extends Date {constructor(...a){super(...(a.length?a:["+noon+"000]))}static now(){return "+noon+"000}}");
+            Func<Task> push=async delegate {
+                core.PostWebMessageAsJson(Store.Json.Serialize(new {type="state",profile=123,games,sessions,active=new Session[0],
+                    rules=new Rule[0],installed=new object[0],steam=true,motion=true,language="ru"}));
+                await Task.Delay(150);
+            };
+            await push();
+            Assert(await Eval("period===0&&current.games.length===10")=="true","starts with lifetime totals");
+            for(int i=0;i<games.Length;i++){
+                if(i==1){
+                    long endYesterday=new DateTimeOffset(DateTime.Today.AddDays(-1).AddHours(13)).ToUnixTimeSeconds();
+                    sessions.Add(new Session{id=games[i].id,start=endYesterday-5239,end=endYesterday-400,source="bnet"});
+                    sessions.Add(new Session{id=games[i].id,start=endYesterday-332,end=endYesterday,source="bnet"});
+                    continue;
+                }
+                long end=noon;
+                sessions.Add(new Session{id=games[i].id,start=end-(i==0?9000:40500),end=end,source=i%2==0?"steam":"xbox"});
+            }
+            await push();
+            Assert(await Eval("period===1&&!$('.card .recent')")=="true","first activity switches an open window to Today");
+            await Eval("$('[data-a=setPeriod][data-p=\"0\"]').click()");
+            await push();
+            Assert(await Eval("period===0&&$('.card .recent').textContent==='Сегодня 2 часа 30 минут'&&$('.card .digits').textContent.includes('ч')")=="true","today caption above unchanged lifetime digits");
+            Assert(await Eval("$('.card[data-index=\"1\"] .recent').textContent==='Вчера 1 ч 26 мин'")=="true","yesterday totals both sessions above lifetime digits");
+            await Snap("recent-all");
+            await Eval("$('[data-a=period]').click()");
+            foreach(var selector in new[]{".popup [data-p='1']",".stores [data-key=steam]",".popup .chosen"}){
+                string point=await Eval("(()=>{const b=document.querySelector("+Store.Json.Serialize(selector)+").getBoundingClientRect();return {type:'mouseMoved',x:b.x+10,y:b.y+b.height/2}})()");
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",point);
+                await Task.Delay(200);
+                Assert(await Eval("(()=>{const el=document.querySelector("+Store.Json.Serialize(selector)+");return el.matches(':hover')&&getComputedStyle(el).backgroundColor!=='rgba(0, 0, 0, 0)'&&$$('.popup button:hover').length===1})()")=="true","filter row highlight "+selector);
+                if(selector.StartsWith(".stores"))await Snap("hover-launcher");
+            }
+            await Eval("$('.popup').hidden=true");
+            using(var g=tray.window.CreateGraphics()) {
+                foreach(int width in new[]{770,860,911,1024,1160,1470}) {
+                    tray.window.Width=(int)Math.Ceiling(width*g.DpiX/96f);
+                    await Task.Delay(150);
+                    if(width==911)await Snap("recent-small");
+                    string errors=await Eval(@"$$('.card[data-drawn]').filter(c=>{
+                        const logo=c.querySelector('.logo').getBoundingClientRect(),r=c.querySelector('.recent').getBoundingClientRect(),
+                              d=c.querySelector('.digits').getBoundingClientRect(),b=c.getBoundingClientRect();
+                        return r.right>b.right-8||r.top<logo.bottom||r.bottom>d.top||d.bottom>b.bottom
+                    }).map(c=>c.dataset.index)");
+                    Assert(errors=="[]","recent play fits "+width+" "+errors);
+                }
+            }
+        }
         static async void RunUI(string[] args) {
             try {
                 for(int i=0;i<60;i++) {
@@ -176,6 +565,13 @@ namespace Playtick {
                     await Task.Delay(150);
                 }
                 Console.WriteLine(await Eval("[window.innerWidth,window.innerHeight,typeof state,typeof catalog]"));
+                if(args.Contains("library")){await CheckLibrary();return;}
+                if(args.Contains("glass")){await CheckGlass();return;}
+                if(args.Contains("today")){await CheckToday();return;}
+                if (args.Contains("language")) {
+                    await CheckEnglish();
+                    return;
+                }
                 if (args.Contains("compact")) {
                     await InspectSmallWindow();
                     return;
@@ -324,8 +720,8 @@ namespace Playtick {
                         Assert(tray.track.active["valorant"].source=="riot","platform recorded for detected game");
                         var widget=Application.OpenForms.OfType<Widget>().FirstOrDefault();
                         Assert(widget!=null&&widget.Visible,"overlay visible");
-                        using(var bmp=new Bitmap(widget.Width,widget.Height)) {
-                            widget.DrawToBitmap(bmp,new Rectangle(Point.Empty,widget.Size));
+                        using(var context=widget.CreateGraphics())
+                        using(var bmp=widget.Render(Tracker.Now-tray.track.active["valorant"].start,context.DpiX/96f)) {
                             bmp.Save(Path.Combine(dir,"widget.png"));
                         }
                         tray.Toggle("widget");

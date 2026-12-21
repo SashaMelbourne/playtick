@@ -90,3 +90,5 @@ osu|osu!|pink|osu!,osu!.lazer
 starrail|Honkai: Star Rail|purple|StarRail
 zzz|Zenless Zone Zero|gold|ZenlessZoneZero
 s2344520|Diablo IV|red|Diablo IV
+g616C616E2077616B652032|Alan Wake 2|mint|AlanWake2
+s1665460|eFootball™|blue|eFootball

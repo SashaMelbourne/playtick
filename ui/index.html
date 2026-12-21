@@ -5,9 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'">
 <title>Playtick</title>
+<link rel="preload" href="/fonts/jb-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/doto.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+ <defs>
+  <filter id="frost" color-interpolation-filters="sRGB">
+   <feComponentTransfer><feFuncA type="linear" slope="8"/></feComponentTransfer>
+  </filter>
+ </defs>
+</svg>
 <header>
 <div class="brand"><img src="/mark.svg" alt=""><span>Playtick</span></div>
 <nav id="tabs"></nav>
