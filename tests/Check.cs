@@ -558,6 +558,11 @@ namespace Playtick {
                 }
             }
         }
+        static async Task Hover(string selector) {
+            string point=await Eval("(()=>{const b=document.querySelector("+Store.Json.Serialize(selector)+").getBoundingClientRect();return {type:'mouseMoved',x:b.x+b.width/2,y:b.y+b.height/2}})()");
+            await tray.window.view.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",point);
+            await Task.Delay(250);
+        }
         static async Task CheckDayViews() {
             await Eval(@"window.timelineGames=[...catalog.values()].slice(0,4).map((g,i)=>({...g,extra:604000/(i+1),last:0}));
               window.timelineSessions=[];
@@ -569,21 +574,35 @@ namespace Playtick {
               state={...state,games:timelineGames,active:[],sessions:timelineSessions,installed:[],language:'ru'};
               applyLanguage();period=0;launcher='';go('history')");
             await Snap("days-history");
-            Assert(await Eval(@"$$('.dayHeader').length===4&&$$('.dayHeader:first-child .activity i').length===24&&
+            Assert(await Eval(@"$$('.dayHeader').length===4&&$$('.historyDay:first-child .activity i').length===24&&
               current.sessions.length===8&&$$('.row').length===9&&$('.dayTime').title===clock(9521)&&
               $('#content').textContent.includes('16:05:00 — 16:05:17')")=="true","overnight segments, hourly graph and exact short sessions");
+            await Hover(".activity i[data-hour='20']");
+            await Snap("days-hour");
+            Assert(await Eval(@"$$('.row.hourMatch').length===1&&$('.row.hourMatch').textContent.includes('20:45')&&
+              $('.activity i:hover').dataset.tip==='20:00–21:00 · 15 мин'")=="true","scrub an hour to highlight only its matching sessions");
+            await Hover(".historyDay .row");
+            Assert(await Eval(@"!$('.row.hourMatch')&&$$('.activity i.hourMatch').map(i=>i.dataset.hour).join(',')==='20,21'")=="true","hover a session to highlight both hours");
+            await Hover("#total");
+            Assert(await Eval("!$('.hourMatch')")=="true","clears the trace when the pointer leaves");
             await Eval("$('.dayHeader').click()");
             await Snap("days-overview");
             Assert(await Eval("tab==='home'&&period===5&&current.total===9521&&current.games.length===3")=="true","day header opens the matching bento");
+            await Hover(".big .cap");
+            await Snap("days-rim");
+            Assert(await Eval(@"getComputedStyle($('.big .logo')).transform==='none'&&getComputedStyle($('.big .percent')).opacity==='1'&&
+               getComputedStyle($('.big .up')).opacity==='1'&&$('#tabs .active').getAttribute('aria-current')==='page'")=="true","hover keeps the percentage and source logo sharp");
             await Eval("$('.card').click()");
             await Snap("days-details");
             Assert(await Eval("$('.details').textContent.includes('16:05:00 — 16:05:17')")=="true","details retain seconds for short sessions");
+            Assert(await Eval("$('.details').textContent.split('Battle.net').length===2")=="true","show a shared launcher only once");
             await Eval("$('[data-a=gameHistory]').click()");
             await Snap("days-game");
             Assert(await Eval("tab==='history'&&current.total===5171&&current.sessions.length===3&&!!$('.dayHeader .activity')&&!$('.dayTime')")=="true","exact game history shows the graph without duplicating the daily total");
-            await Eval("$('.back').click();$('.back').click();$('main').scrollTop=9999;window.savedTop=$('main').scrollTop;$$('.dayHeader').at(-1).click()");
+            Assert(await Eval("!$('.back')&&!$('[data-a=back]')")=="true","no extra navigation button beside the total");
+            await Eval("document.dispatchEvent(new MouseEvent('mouseup',{button:3}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));$('main').scrollTop=9999;window.savedTop=$('main').scrollTop;$$('.dayHeader').at(-1).click()");
             Assert(await Eval("period===6&&current.total===1698&&scope()===date(localDay(now(),-5))")=="true","an older date has both bounds and a dated share label");
-            await Eval("$('.back').click()");
+            await Eval("document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',altKey:true}))");
             Assert(await Eval("tab==='history'&&Math.abs($('main').scrollTop-savedTop)<2")=="true","return to original history scroll position");
             tray.window.Size=tray.window.MinimumSize;
             await Task.Delay(200);
@@ -595,6 +614,11 @@ namespace Playtick {
             Console.WriteLine("Compact filter "+await Eval("[launcher,exactGame,timelineGames[2].id,tab,period,current.total,$('#heading').scrollWidth,$('#heading').clientWidth]"));
             Assert(await Eval(@"launcher==='steam'&&exactGame===timelineGames[2].id&&tab==='history'&&period===calendarPeriod&&
               current.total===1458&&$('#heading').scrollWidth<=$('#heading').clientWidth+1")=="true","exact game, date and source fit at minimum width");
+            await Hover(".activity i[data-hour='11']");
+            await Snap("days-compact-hour");
+            Assert(await Eval("$('.activity i:hover').dataset.tip==='11:00–12:00 · 15 min'&&!!$('.row.hourMatch')")=="true","compact English chart reads the partial hour");
+            await Eval("$('.dayHeader').click()");
+            Assert(await Eval("$$('.card').length===1&&!$('.percent')")=="true","no redundant 100 percent on a lone card");
         }
         static async void RunUI(string[] args) {
             try {

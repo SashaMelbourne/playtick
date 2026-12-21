@@ -141,9 +141,8 @@ function filters(){
 function title(typing=false){
  const n=tab==='catalog'?new Set([...catalog.values(),...state.rules].filter(matches).map(g=>g.id)).size:
    tab==='history'?current.sessions.length:current.games.length;
- const back=trail.length?`<button class="back" data-a="back" title="${tr('Назад','Back')} (Esc)">${icon('back',18)}</button>`:'';
  const summary=tab==='catalog'?`<h1>${tr('Каталог','Catalog')}</h1><span>${num(n)} ${gameNoun(n)}</span>`:
- `${back}<h1 id="total" title="${tr('Время в играх','Playtime')}">${formatted(current.total,true)}</h1>
+ `<h1 id="total" title="${tr('Время в играх','Playtime')}">${formatted(current.total,true)}</h1>
    <span>${num(n)} ${tab==='history'?sessionNoun(n):gameNoun(n)}</span>`;
  const shareAction=n&&tab==='home'?`<button data-a="share" title="${tr('Поделиться статистикой','Share stats')}" aria-label="${tr('Поделиться','Share')}">${icon('export',19)}</button>`:'';
  // Keep the input and its caret intact while typing or composing text.
@@ -175,7 +174,7 @@ function footer(){
 function cardSlot(g,kind,index){
  return `<button class="card ${kind}" data-a="details" data-id="${g.id}" data-index="${index}" aria-label="${esc(g.name)}"></button>`
 }
-function recentPlay(g){
+function recentPlay(g,brief=false){
  if(period||!g.latest)return '';
  // A finished session excludes its end instant. Use the last played local
  // day even when the game closed at exactly midnight. History is already
@@ -185,6 +184,7 @@ function recentPlay(g){
  const seconds=g.history.reduce((sum,s)=>sum+Math.max(0,s.end-Math.max(s.start,since)),0);
  const today=startOfPeriod(1);
  if(since===today){
+   if(brief)return tr('Сегодня ','Today ')+formatted(seconds);
    const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;
    const parts=[];
    if(hours)parts.push(hours+' '+tr(plural(hours,'час','часа','часов'),hours===1?'hour':'hours'));
@@ -209,9 +209,9 @@ function mountCard(el){
   <span class="glow" aria-hidden="true"></span>
   <span class="cap"><span>${esc(g.name)}</span></span>
   <span class="up">${icon('arrow',18)}</span><span class="logo"></span>
-  <span class="duration">${recent?`<span class="recent" data-recent="${g.id}">${recent}</span>`:''}
+  <span class="duration">${recent?`<span class="recent" data-recent="${g.id}" data-brief="${recentPlay(g,true)}"><span>${recent}</span></span>`:''}
    <span class="digits" data-time="${g.id}">${formatted(g.seconds,true)}</span></span>
-  ${g.live?`<span class="live"><b></b> ${tr('В игре','Playing')}</span>`:`<span class="percent">${pct===0?'&lt;1':pct}%</span>`}`;
+  ${g.live?`<span class="live"><b></b> ${tr('В игре','Playing')}</span>`:current.games.length>1?`<span class="percent">${pct===0?'&lt;1':pct}%</span>`:''}`;
  el.removeAttribute('aria-label');
  el.addEventListener('pointermove',followLight);
  el.addEventListener('pointerenter',followLight);
@@ -239,13 +239,13 @@ function empty(head,message,action){
 // One pointer update per frame. Movement is local to the highlighted tile.
 function followLight(event){
  const card=event.currentTarget;
- if(document.body.classList.contains('still') || event.pointerType==='touch')return;
+ if(!state.motion || event.pointerType==='touch'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  card.px=event.clientX;
  card.py=event.clientY;
  if(card.frame)return;
  card.frame=requestAnimationFrame(()=>{
    card.frame=0;
-   if(!card.isConnected)return;
+   if(!card.isConnected||!card.game)return;
    const bounds=card.getBoundingClientRect();
    card.style.setProperty('--dx',((card.px-bounds.left)/bounds.width-.5).toFixed(3));
    card.style.setProperty('--dy',((card.py-bounds.top)/bounds.height-.5).toFixed(3));
@@ -354,10 +354,29 @@ function selectTodayIfIdle(){
  period=1;expanded=false;$('main').scrollTop=0;
  return true
 }
+function renderTabs(){
+ const nav=$('#tabs'),key=document.documentElement.lang+'-'+tab;
+ if(nav.dataset.current===key)return;
+ const previous=nav.querySelector('.active');
+ const move=previous&&state.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const old=move&&previous.getBoundingClientRect();
+ nav.dataset.current=key;
+ nav.innerHTML=tabs.map(([id,text,key])=>btn(id,text,key,tab===id?'active':'')).join('');
+ const active=nav.querySelector('.active');
+ if(!active)return;
+ active.setAttribute('aria-current','page');
+ if(!old||!old.width)return;
+ const next=active.getBoundingClientRect();
+ const dx=old.left+old.width/2-next.left-next.width/2;
+ if(next.width&&Math.abs(dx)>1)active.animate([
+   {transform:`translateX(${dx}px) scaleX(${old.width/next.width})`},
+   {transform:'none'}
+ ],{pseudoElement:'::after',duration:245,easing:'cubic-bezier(.22,.74,.28,1)'})
+}
 function render(){
  selectTodayIfIdle();
  current=stats();
- $('#tabs').innerHTML=tabs.map(([id,text,key])=>btn(id,text,key,tab===id?'active':'')).join('');
+ renderTabs();
  document.body.classList.toggle('still',!state.motion);
  const input=document.activeElement?.id==='searchBox'?document.activeElement:null;
  title();content();footer();
@@ -386,7 +405,7 @@ function modal(kind,heading,body,actions=''){
  const focus=same?document.activeElement?.dataset?.key:null;
  document.body.append($('#toast'));modalKind=kind;
  dialog.className=kind;
- dialog.innerHTML=`<div class="modalhead"><h2 id="modalTitle">${esc(heading)}</h2><button data-a="dismiss" title="${tr('Закрыть','Close')}">${icon('x',20)}</button></div>
+ dialog.innerHTML=`<div class="modalhead"><h2 id="modalTitle" tabindex="-1">${esc(heading)}</h2><button data-a="dismiss" title="${tr('Закрыть','Close')}">${icon('x',20)}</button></div>
  <div class="modalbody">${body}</div>${actions?`<div class="modalbuttons">${actions}</div>`:''}`;
  if(!dialog.open)dialog.showModal();
  if(same&&focus)dialog.querySelector(`[data-key="${focus}"]`)?.focus({preventScroll:true});
@@ -481,6 +500,7 @@ function details(id) {
  const g=current.games.find(g=>g.id===id);
  if(!g)return closeModal();
  const count=g.history.length,oneDay=singleDay();
+ const soleSource=oneDay&&count&&g.history.every(s=>s.source===g.history[0].source)&&platformNames[g.history[0].source];
  const recent=count>6?tr('Недавние сессии','Recent sessions'):sessionCount(count);
  const periodLabel=oneDay&&period!==calendarPeriod?periodName()+' · '+date(startOfPeriod(period),false):periodName();
  const local=g.history.reduce((sum,s)=>sum+s.seconds,0);
@@ -488,11 +508,11 @@ function details(id) {
    (canEditHours(g.id)?btn('addHours',tr('Указать часы','Set playtime'),'plus'):'')+
    btn('shareGame',tr('Поделиться','Share'),'share','primary');
  modal('details',g.name,`<div class="detailhero" data-id="${g.id}"><span class="logo"></span><span class="duration" title="${clock(g.seconds)}" data-time="${g.id}">${formatted(g.seconds,true)}</span></div>
- ${breakdown(g)}
- <div class="pair"><span>${tr('Период','Period')}</span>${periodLabel}</div>
+ ${soleSource?'':breakdown(g)}
+ <div class="pair"><span>${soleSource||tr('Период','Period')}</span>${periodLabel}</div>
  ${oneDay?'':`<div class="pair"><span>${tr('Последняя игра','Last played')}</span>${g.live?tr('Сейчас','Now'):g.last?date(g.last-(period&&g.last===localDay(g.last)?1:0)):tr('Нет даты','Unknown')}</div>`}
  ${count&&!oneDay?`<div class="pair"><span>${tr('Записано в Playtick','Tracked by Playtick')}</span><span id="localTime">${localLabel(local,count)}</span></div>`:''}
- ${count?`<h3 class="recentTitle">${oneDay?recent:tr('Недавние сессии','Recent sessions')}${tab==='home'?`<button data-a="gameHistory">${tr('В историю','View history')}${icon('arrow',14)}</button>`:''}</h3>${g.history.slice(0,6).map(s=>`<div class="pair"><span>${oneDay?'':date(s.start,false)+' · '}${sessionRange(s,true)}<small>${platformNames[s.source]}</small></span><span data-session="${sessionKey(s)}">${clock(s.seconds)}</span></div>`).join('')}`:''}
+ ${count?`<h3 class="recentTitle">${oneDay?recent:tr('Недавние сессии','Recent sessions')}${tab==='home'?`<button data-a="gameHistory">${tr('В историю','View history')}${icon('arrow',14)}</button>`:''}</h3>${g.history.slice(0,6).map(s=>`<div class="pair"><span>${oneDay?'':date(s.start,false)+' · '}${sessionRange(s,true)}${soleSource?'':`<small>${platformNames[s.source]}</small>`}</span><span data-session="${sessionKey(s)}">${clock(s.seconds)}</span></div>`).join('')}`:''}
  `,actions);
  selected=g;
 }
@@ -606,7 +626,7 @@ function drillInto(action,b){
    tab='home'
  }
  render();$('main').scrollTop=0;
- $('[data-a="back"]')?.focus({preventScroll:true})
+ $('#tabs .active')?.focus({preventScroll:true})
 }
 function backToList(){
  const prev=trail.pop();
@@ -629,7 +649,6 @@ document.addEventListener('click',e=>{
  if(!a)return;
  switch(a){
    case 'home':case 'history':case 'catalog':go(a);break;
-   case 'back':backToList();break;
    case 'gameHistory':case 'showDay':drillInto(a,b);break;
    case 'settings':settings();break;
    case 'update':case 'language':send(a,{key:b.dataset.key});break;
@@ -672,7 +691,16 @@ document.addEventListener('input',e=>{
  if(e.target.id==='searchBox'){exactGame='';search=e.target.value;current=stats();title(true);content();$('main').scrollTop=0}
  if(e.target.id==='gameName')$('[data-a="add"]').disabled=!e.target.value.trim()||!$('#fileName').dataset.ready
 });
+function navigateBack(e){
+ if($('#modal').open||!trail.length)return;
+ e.preventDefault();
+ if(!e.repeat)backToList()
+}
+document.addEventListener('mouseup',e=>{
+ if(e.button===3)navigateBack(e)
+});
 document.addEventListener('keydown',e=>{
+ if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&e.key==='ArrowLeft')return navigateBack(e);
  if($('#modal').open){
    if(modalKind==='share'&&artwork&&$('#preview canvas')&&e.ctrlKey&&!e.altKey&&!e.shiftKey&&e.code==='KeyC'){
      e.preventDefault();
@@ -799,7 +827,7 @@ setInterval(()=>{
    for(const el of $$(`[data-time="${g.id}"]`)){el.innerHTML=formatted(g.seconds,true);el.title=clock(g.seconds)}
    for(const el of $$(`[data-recent="${g.id}"]`)){
      const label=recentPlay(g);
-     if(el.textContent!==label)el.textContent=label
+     if(el.textContent!==label){el.firstElementChild.textContent=label;el.dataset.brief=recentPlay(g,true)}
    }
    const s=g.history.find(s=>s.live);
    for(const el of $$(`[data-session="${sessionKey(s)}"]`))el.textContent=clock(s.end-Number(el.dataset.from??s.start))

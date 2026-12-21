@@ -367,7 +367,8 @@ test('game history uses an exact ID, returns to a scrolled expanded grid and res
     assert.equal(f.run('tab'),'home');
     assert.equal(f.run('period'),5);
     assert.equal(f.run('current.total'),10);
-    f.click('back');
+    assert.doesNotMatch(f.node('#heading').innerHTML,/data-a="back"/);
+    f.key('ArrowLeft',{altKey:true});
     assert.equal(f.run('tab'),'history');
     f.key('Escape');
     assert.ok(f.run("tab==='home'&&expanded&&!search&&!exactGame&&!trail.length"));

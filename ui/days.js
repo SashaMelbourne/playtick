@@ -27,12 +27,14 @@ function historyDays(sessions){
      if(!days.has(day))days.set(day,{day,seconds:0,rows:[],hours:Array(24).fill(0)});
      const group=days.get(day);
      group.seconds+=end-start;
-     group.rows.push({...s,start,end,seconds:end-start,live:s.live&&end===s.end&&end<next,key:sessionKey(s)});
+     const row={...s,start,end,seconds:end-start,live:s.live&&end===s.end&&end<next,key:sessionKey(s),mask:0};
+     group.rows.push(row);
      // Step in elapsed time, folding repeated hours into the same local column.
      for(let t=start;t<end;){
        const d=new Date(t*1000);
        const elapsed=Math.min(end-t,3600-d.getMinutes()*60-d.getSeconds());
        group.hours[d.getHours()]+=elapsed;
+       row.mask|=1<<d.getHours();
        t+=elapsed
      }
      start=day=next;
@@ -49,14 +51,14 @@ function dayHeader({day,seconds,rows,hours}){
  const open=tr('Открыть обзор за ','View games for ')+full;
  return `<button class="dayHeader" data-a="showDay" data-day="${day}" title="${open}" aria-label="${open} · ${sessionCount(rows.length)} · ${formatted(seconds)}">
   <span class="dayName">${label}${icon('arrow',14)}</span>${single?'':`<span class="dayCount">${sessionCount(rows.length)}</span>`}
-  <span class="activity" aria-hidden="true">${activityBars(hours)}</span>
+  <span class="activity" aria-hidden="true" title="">${activityBars(hours)}</span>
   ${single?'':`<span class="dayTime" title="${clock(seconds)}">${formatted(seconds)}</span>`}</button>`
 }
 function hourTip(h,t){return pad(h)+':00–'+pad(h+1)+':00 · '+formatted(t)}
 function hourHeight(t){return Math.max(4,Math.round(16*Math.min(t/3600,1)))+'px'}
 function activityBars(hours){
  return hours.map((t,h)=>{
-   return `<i title="${hourTip(h,t)}"${t?` style="--level:${hourHeight(t)}"`:''}></i>`
+   return `<i data-hour="${h}" data-tip="${hourTip(h,t)}"${t?` style="--level:${hourHeight(t)}"`:''}></i>`
  }).join('')
 }
 function updateHistoryDay(){
@@ -77,9 +79,14 @@ function updateHistoryDay(){
  group.hours.forEach((seconds,h)=>{
    if(!seconds)return;
    const bar=bars[h],tip=hourTip(h,seconds),height=hourHeight(seconds);
-   if(bar.title!==tip)bar.title=tip;
+   if(bar.dataset.tip!==tip)bar.dataset.tip=tip;
    if(bar.style.getPropertyValue('--level')!==height)bar.style.setProperty('--level',height)
- })
+ });
+ const timers=header.parentElement.querySelectorAll('[data-from]');
+ for(const row of group.rows)if(row.live){
+   const timer=[...timers].find(el=>el.dataset.session===row.key);
+   if(timer&&Number(timer.dataset.hours)!==row.mask)timer.dataset.hours=row.mask
+ }
 }
 function sessionRange(s,details=false){
  const precise=!s.live && Math.floor(s.start/60)===Math.floor(s.end/60);
@@ -90,10 +97,29 @@ function sessionRange(s,details=false){
 }
 function historyRow(s){
  return listRow(s,sessionRange(s)+' · '+platformNames[s.source],
-   `<span ${s.live?`data-session="${s.key}" data-from="${s.start}"`:''}>${clock(s.seconds)}</span>`)
+   `<span data-hours="${s.mask}" ${s.live?`data-session="${s.key}" data-from="${s.start}"`:''}>${clock(s.seconds)}</span>`)
 }
 function historyList(){
  return historyDays(current.sessions).map(group=>
-   dayHeader(group)+group.rows.sort((a,b)=>b.start-a.start).map(historyRow).join('')
+   `<section class="historyDay">${dayHeader(group)}${group.rows.sort((a,b)=>b.start-a.start).map(historyRow).join('')}</section>`
  ).join('')
 }
+// A 24-bit mask per visible interval links the chart and its rows both ways.
+function traceHour(event){
+ const target=event.target.closest('.row,[data-hour]');
+ if(!target||target.contains(event.relatedTarget))return;
+ const day=target.closest('.historyDay');
+ if(!day)return;
+ const show=event.type==='pointerover'||event.type==='focusin';
+ if(target.dataset.hour!==undefined){
+   const bit=1<<target.dataset.hour;
+   for(const time of day.querySelectorAll('[data-hours]'))
+     time.closest('.row').classList.toggle('hourMatch',show&&!!(bit&time.dataset.hours))
+ }else{
+   const mask=Number(target.querySelector('[data-hours]').dataset.hours);
+   for(const bar of day.querySelectorAll('[data-hour]'))
+     bar.classList.toggle('hourMatch',show&&!!(mask&(1<<bar.dataset.hour)))
+ }
+}
+for(const name of ['pointerover','pointerout','focusin','focusout'])
+ document.querySelector('#content').addEventListener(name,traceHour);

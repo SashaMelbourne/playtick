@@ -15,7 +15,6 @@ const icons={
  game:'<path d="M8 5h8c3 0 4 2 4.5 5l1.25 6.5c.5 2.75-2.25 4-4 2.25L15 16H9l-2.75 2.75c-1.75 1.75-4.5.5-4-2.25L3.5 10C4 7 5 5 8 5Z"/><path d="M6 10.5h4m-2-2v4"/><g stroke="none" fill="currentColor"><circle cx="15" cy="11.5" r="1.1"/><circle cx="17.5" cy="9" r="1.1"/></g>',
  search:'<circle cx="10.5" cy="10.5" r="7.5"/><path d="M16 16l5 5"/>',
  arrow:'<path d="M5 19 19 5M7 5h12v12"/>',
- back:'<path d="M20 12H4m7-7-7 7 7 7"/>',
  down:'<path d="m6 9 6 6 6-6"/>',
  check:'<path d="m4 12 5 5L20 6"/>',
  plus:'<path d="M4 12h16M12 4v16"/>',
