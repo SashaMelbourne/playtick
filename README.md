@@ -2,7 +2,7 @@
 
 Playtick живёт в трее Windows, сам замечает запущенные игры и показывает таймер поверх игры. В обзоре видно, на что ушло больше всего времени. У каждой игры одна карточка с общим временем и разбивкой по лаунчерам.
 
-**[Скачать для Windows x64](https://github.com/SashaMelbourne/playtick/releases/latest/download/Playtick-win-x64.zip)** · [Ролик со звуком · 20 секунд](https://github.com/SashaMelbourne/playtick/releases/download/v1.0.0/Playtick-Web.mp4) · [Все версии](https://github.com/SashaMelbourne/playtick/releases)
+**[Скачать Playtick для Windows x64](https://github.com/SashaMelbourne/playtick/releases/latest/download/Playtick-win-x64.zip)**
 
 ![Обзор Playtick с шестью играми на демонстрационных данных](https://raw.githubusercontent.com/SashaMelbourne/playtick/main/media/overview.webp)
 
@@ -70,8 +70,6 @@ node --test tests/UiQa.cjs
 Список встроенных игр, имён процессов и цветов хранится в `src/catalog.txt`. Ресурсы `assets` содержат логотипы соответствующих игр. Иконки Windows находятся в `tools`, компактный знак интерфейса — в `ui/mark.svg`. Окно получает [цвет акцента Windows](https://learn.microsoft.com/windows/win32/api/dwmapi/nf-dwmapi-dwmgetcolorizationcolor) и использует системное размытие. Если окрашенное стекло недоступно, программа пробует [Desktop Acrylic](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type) и затем тёмный фон.
 
 ## Источники и лицензии
-
-- В ролике и на скриншоте показана демонстрационная библиотека. [Записи для звуковой дорожки](https://github.com/SashaMelbourne/playtick/blob/main/media/SOUND.md) доступны по CC0.
 
 - Форматы данных можно сверить с [обработкой времени Epic в Playnite](https://github.com/JosefNemec/PlayniteExtensions/blob/master/source/Libraries/EpicLibrary/EpicLibrary.cs) и [запросами к базе Galaxy](https://github.com/retrobit/gog-galaxy-export-script/blob/master/galaxy_library_export.py).
 
