@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="50" height="60" viewBox="26.5 20.5 50 60">
+  <linearGradient id="ink" x1="20%" y1="0%" x2="53%" y2="100%">
+    <stop stop-color="#f6fffe"/>
+    <stop offset=".48" stop-color="#abf7ed"/>
+    <stop offset="1" stop-color="#c6b8ff"/>
+  </linearGradient>
+  <path fill="url(#ink)" d="M27 80V21H56C68 21 76 29 76 41S68 62 56 62H45L61 46V34H42V65Z"/>
+</svg>

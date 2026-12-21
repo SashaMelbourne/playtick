@@ -1,0 +1,92 @@
+s1938090|Call of Duty|lime|cod,cod22-cod
+s730|Counter-Strike 2|orange|cs2
+s570|Dota 2|red|dota2
+s1172470|Apex Legends|red|r5apex,r5apex_dx12
+s578080|PUBG: BATTLEGROUNDS|gold|TslGame
+s2807960|Battlefield 6|cyan|bf6
+s2507950|Delta Force|mint|DeltaForceClient-Win64-Shipping,DeltaForceClient
+s1808500|ARC Raiders|blue|PioneerGame,DiscoveryPioneer
+s1407200|World of Tanks|gold|WorldOfTanks,WorldOfTanks64
+s2073850|THE FINALS|red|Discovery
+s252490|Rust|orange|RustClient
+s440|Team Fortress 2|orange|tf_win64
+s359550|Rainbow Six Siege|blue|RainbowSix,RainbowSix_Vulkan,RainbowSix_DX11
+s271590|Grand Theft Auto V|mint|GTA5,FiveM_GTAProcess
+s3240220|Grand Theft Auto V Enhanced|purple|GTA5_Enhanced
+s236390|War Thunder|gold|aces
+s2357570|Overwatch 2|orange|Overwatch
+s552990|World of Warships|cyan|WorldOfWarships64
+s2767030|Marvel Rivals|gold|Marvel-Win64-Shipping,Marvel
+s550|Left 4 Dead 2|lime|left4dead2
+s10|Counter-Strike|orange|
+s240|Counter-Strike: Source|blue|
+s322330|Don't Starve Together|purple|dontstarve_steam_x64,dontstarve_steam
+s413150|Stardew Valley|lime|Stardew Valley
+s275850|No Man’s Sky|cyan|NMS
+s1623730|Palworld|blue|Palworld-Win64-Shipping
+s105600|Terraria|mint|Terraria
+s381210|Dead by Daylight|red|DeadByDaylight-Win64-Shipping,DeadByDaylight-EGS-Shipping
+s252950|Rocket League|blue|RocketLeague
+s4000|Garry’s Mod|blue|gmod
+s1085660|Destiny 2|purple|destiny2
+s230410|Warframe|cyan|Warframe.x64
+s238960|Path of Exile|red|PathOfExile,PathOfExile_x64,PathOfExileSteam,PathOfExile_x64Steam
+s2694490|Path of Exile 2|gold|PathOfExile2,PathOfExile2Steam,PathOfExile2_x64,PathOfExile2_x64Steam
+s553850|HELLDIVERS 2|gold|helldivers2
+s1245620|ELDEN RING|gold|eldenring
+s1174180|Red Dead Redemption 2|red|RDR2
+s1172620|Sea of Thieves|mint|SoTGame,SoTGame-Win64-Shipping
+s1240440|Halo Infinite|cyan|HaloInfinite
+s1203220|NARAKA: BLADEPOINT|red|NarakaBladepoint
+s1966720|Lethal Company|red|Lethal Company
+s945360|Among Us|purple|Among Us
+s548430|Deep Rock Galactic|gold|FSD-Win64-Shipping
+s1551360|Forza Horizon 5|pink|ForzaHorizon5
+s1599340|Lost Ark|blue|LOSTARK
+s438100|VRChat|cyan|VRChat
+s1063730|New World|gold|NewWorld
+s440900|Conan Exiles|orange|ConanSandbox
+s1086940|Baldur’s Gate 3|orange|bg3,bg3_dx11
+s227300|Euro Truck Simulator 2|gold|eurotrucks2
+s1091500|Cyberpunk 2077|gold|Cyberpunk2077
+s1903340|Clair Obscur: Expedition 33|gold|Expedition33_Steam-Win64-Shipping,SandFall-Win64-Shipping
+s231670|Football Manager 2014|purple|
+s295270|Football Manager 2015|blue|
+s1506830|FIFA 22|pink|FIFA22
+s289070|Sid Meier’s Civilization VI|blue|CivilizationVI,CivilizationVI_DX12
+s12210|Grand Theft Auto IV|pink|GTAIV
+s1263850|Football Manager 2021|purple|
+s1295660|Sid Meier’s Civilization VII|gold|CivilizationVII,CivilizationVII_DX12
+s1867240|WARDOGS|purple|Wardogs-Win64-Shipping
+s292030|The Witcher 3: Wild Hunt|red|witcher3
+s892970|Valheim|red|valheim
+s393380|Squad|lime|SquadGame
+s108600|Project Zomboid|mint|ProjectZomboid64
+s322170|Geometry Dash|blue|GeometryDash
+s431240|Golf With Your Friends|mint|Golf With Your Friends
+s304390|For Honor|orange|forhonor
+s1286830|STAR WARS: The Old Republic|cyan|swtor
+s218620|PAYDAY 2|blue|payday2_win32_release
+s960090|Bloons TD 6|gold|BloonsTD6
+s814380|Sekiro: Shadows Die Twice|orange|sekiro
+s1293830|Forza Horizon 4|pink|ForzaHorizon4
+s238320|Outlast|lime|OLGame
+s306130|The Elder Scrolls Online|gold|eso64
+s39210|FINAL FANTASY XIV Online|blue|ffxiv_dx11,ffxiv
+s1677740|Stumble Guys|orange|Stumble Guys
+s739630|Phasmophobia|cyan|Phasmophobia
+s552520|Far Cry 5|red|FarCry5
+s2139460|Once Human|mint|ONCE_HUMAN
+valorant|VALORANT|red|VALORANT-Win64-Shipping
+lol|League of Legends|gold|League of Legends
+fortnite|Fortnite|purple|FortniteClient-Win64-Shipping,FortniteClient-Win64-Shipping_BE
+minecraft|Minecraft|lime|Minecraft.Windows
+roblox|Roblox|blue|RobloxPlayerBeta
+wow|World of Warcraft|gold|Wow,WowClassic,WowClassicT
+genshin|Genshin Impact|blue|GenshinImpact,YuanShen
+hs|Hearthstone|cyan|Hearthstone
+s3932890|Escape from Tarkov|lime|EscapeFromTarkov
+osu|osu!|pink|osu!,osu!.lazer
+starrail|Honkai: Star Rail|purple|StarRail
+zzz|Zenless Zone Zero|gold|ZenlessZoneZero
+s2344520|Diablo IV|red|Diablo IV

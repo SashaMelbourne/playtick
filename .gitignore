@@ -1,0 +1,8 @@
+.build/
+dist/
+*.user
+output/
+profiles/
+statistics.json*
+*.mp4
+*.wav

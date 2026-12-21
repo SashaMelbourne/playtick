@@ -1,0 +1,11 @@
+valorant commons/f/fc/Valorant_logo_-_pink_color_version.svg
+fortnite commons/0/0e/FortniteLogo.svg
+lol commons/d/d8/League_of_Legends_2019_vector.svg
+wow commons/e/eb/WoW_icon.svg
+hs en/f/f2/Hearthstone_2016_logo.png
+osu commons/2/29/Osu%21_logo_2024.png
+minecraft commons/8/84/Minecraft_Logo_%28higher_quality%29.png
+roblox commons/4/4b/Roblox_Logo_2022.svg
+starrail en/8/8e/Honkai_Star_Rail_logo.svg
+genshin en/5/5d/Genshin_Impact_logo.svg
+zzz en/d/d2/Zenless_Zone_Zero_curved_box_logo.svg

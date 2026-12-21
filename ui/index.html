@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'">
+<title>Playtick</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+<div class="brand"><img src="/mark.svg" alt=""><span>Playtick</span></div>
+<nav id="tabs"></nav>
+<div class="controls">
+<button data-a="settings" title="Настройки" data-icon="settings"></button><i></i>
+<button data-a="minimize" title="Свернуть" data-icon="min"></button>
+<button data-a="maximize" title="Развернуть или восстановить" data-icon="max"></button>
+<button data-a="close" title="Скрыть в трей" data-icon="x"></button>
+</div>
+</header>
+<main><div class="page">
+<section id="heading"></section>
+<div id="content">
+ <div class="grid skeleton" role="status" aria-label="Загружаем игры">
+  <div class="card big"></div><div class="card wide"></div><div class="card"></div><div class="card"></div>
+  <div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div>
+ </div>
+</div>
+</div></main>
+<footer><span id="tracking"></span><span id="status"></span></footer>
+<div id="resize" aria-hidden="true">
+<i data-edge="13"></i><i data-edge="12"></i><i data-edge="14"></i>
+<i data-edge="10"></i><i></i><i data-edge="11"></i>
+<i data-edge="16"></i><i data-edge="15"></i><i data-edge="17"></i>
+</div>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="toast" role="status"></div>
+<script src="/icons.js"></script>
+<script src="/art.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

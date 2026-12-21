@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="brandT0" gradientUnits="userSpaceOnUse" x1="50" y1="0" x2="50" y2="100">
+<stop offset="0" stop-color="#0b1619"/>
+<stop offset=".105" stop-color="#051114"/>
+<stop offset=".25" stop-color="#001014"/>
+<stop offset=".39" stop-color="#031315"/>
+<stop offset=".64" stop-color="#062122"/>
+<stop offset=".9" stop-color="#197476"/>
+<stop offset="1" stop-color="#87c6c5"/>
+</linearGradient>
+<radialGradient id="brandT1" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(8 106) scale(82 46)">
+<stop offset="0" stop-color="#ebccff"/>
+<stop offset=".16" stop-color="#cab1f6"/>
+<stop offset=".33" stop-color="#7893c1" stop-opacity=".85"/>
+<stop offset=".72" stop-color="#6b90b6" stop-opacity=".3"/>
+<stop offset="1" stop-color="#5373aa" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT2" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(-16 54) scale(38 53)">
+<stop offset="0" stop-color="#68bdb6"/>
+<stop offset=".22" stop-color="#187c76"/>
+<stop offset=".52" stop-color="#00635c" stop-opacity=".72"/>
+<stop offset="1" stop-color="#002e30" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT3" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(108 71) scale(48 55)">
+<stop offset="0" stop-color="#38e9de"/>
+<stop offset=".22" stop-color="#049587"/>
+<stop offset=".45" stop-color="#005550" stop-opacity=".85"/>
+<stop offset="1" stop-color="#012227" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT4" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(85 105) scale(73 43)">
+<stop offset="0" stop-color="#59eadf"/>
+<stop offset=".26" stop-color="#00bba7"/>
+<stop offset=".55" stop-color="#009786" stop-opacity=".63"/>
+<stop offset=".77" stop-color="#007776" stop-opacity=".34"/>
+<stop offset="1" stop-color="#006058" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT5" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(50 38) scale(48 41)">
+<stop offset="0" stop-color="#030d10"/>
+<stop offset=".35" stop-color="#030f11" stop-opacity=".93"/>
+<stop offset=".62" stop-color="#021214" stop-opacity=".65"/>
+<stop offset=".85" stop-color="#031818" stop-opacity=".27"/>
+<stop offset="1" stop-color="#012128" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT6" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(52 0) scale(78 5)">
+<stop offset="0" stop-color="#cbf6e5" stop-opacity=".07"/>
+<stop offset=".38" stop-color="#9bf1e2" stop-opacity=".04"/>
+<stop offset="1" stop-color="#6dedea" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT7" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(-1 46) scale(7 90)">
+<stop offset="0" stop-color="#c8fff3" stop-opacity=".5"/>
+<stop offset=".4" stop-color="#c9fff3" stop-opacity=".08"/>
+<stop offset="1" stop-color="#cbfff5" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT8" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(101 82) scale(7 69)">
+<stop offset="0" stop-color="#9bfff2"/>
+<stop offset=".48" stop-color="#64f7e9" stop-opacity=".38"/>
+<stop offset="1" stop-color="#33ecdd" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT9" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(103 100) scale(42 18)">
+<stop offset="0" stop-color="#f7fffa"/>
+<stop offset=".29" stop-color="#b6faff" stop-opacity=".79"/>
+<stop offset=".64" stop-color="#77caff" stop-opacity=".42"/>
+<stop offset="1" stop-color="#56ccff" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT10" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(3 100) scale(40 20)">
+<stop offset="0" stop-color="#ffddfa"/>
+<stop offset=".24" stop-color="#e5c4ff" stop-opacity=".89"/>
+<stop offset=".63" stop-color="#b5a1f5" stop-opacity=".35"/>
+<stop offset="1" stop-color="#968bfe" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="brandT11" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(47 101) scale(70 6)">
+<stop offset="0" stop-color="#e0dcff"/>
+<stop offset=".46" stop-color="#d9eafe" stop-opacity=".25"/>
+<stop offset="1" stop-color="#bcf7f5" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="brandRim" x1="20" y1="0" x2="65" y2="100" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#d5fdf4" stop-opacity=".12"/>
+<stop offset=".26" stop-color="#ddffff" stop-opacity=".15"/>
+<stop offset=".57" stop-color="#f5ffff" stop-opacity=".29"/>
+<stop offset=".86" stop-color="#e3ffff" stop-opacity=".45"/>
+<stop offset="1" stop-color="#ffffff" stop-opacity=".95"/>
+</linearGradient>
+<clipPath id="brandSq">
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z"/>
+</clipPath>
+</defs>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT0)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT1)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT2)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT3)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT4)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT5)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT6)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT7)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT8)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT9)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT10)"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" fill="url(#brandT11)"/>
+<g clip-path="url(#brandSq)" fill="none" stroke="url(#brandRim)">
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="0.9" opacity="0.66"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="1.8" opacity="0.35"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="3" opacity="0.17"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="4" opacity="0.13"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="5" opacity="0.1"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="6" opacity="0.08"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="7" opacity="0.04"/>
+<path d="M50 0C71 0 81.5 0 89.2 6.5 99.8 15 100 27.5 100 50S99.8 85 89.2 93.5C81.5 100 71 100 50 100S18.5 100 10.8 93.5C.2 85 0 72.5 0 50S.2 15 10.8 6.5C18.5 0 29 0 50 0Z" stroke-width="8" opacity="0.02"/>
+</g>
+<defs>
+<linearGradient id="brandInk0" gradientUnits="userSpaceOnUse" x1="30" y1="21" x2="30" y2="79">
+<stop offset="0" stop-color="#ffffff"/>
+<stop offset=".42" stop-color="#ffffff"/>
+<stop offset=".65" stop-color="#e2e9ee"/>
+<stop offset="1" stop-color="#8098a3"/>
+</linearGradient>
+</defs>
+<g transform="translate(50 50) scale(0.9) translate(-50 -50)">
+<path d="M27 80V21H56C68 21 76 29 76 41S68 62 56 62H45L61 46V34H42V65Z" fill="url(#brandInk0)"/>
+</g>
+</svg>
