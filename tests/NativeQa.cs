@@ -107,6 +107,19 @@ namespace Playtick {
           "Ending a session reapplies an unchanged Galaxy snapshot");
       }
     }
+    static void TraySummaryTest(){
+      var d=new Data();
+      d.AddGame("a","One");
+      d.games["a"].extra=86400;
+      Check(Tray.IdleTitle(d,5000,18000)=="Playtick","Tray ignores imported lifetime counters");
+      d.sessions.Add(new Session{id="a",start=3000,end=5030});
+      d.sessions.Add(new Session{id="a",start=6000,end=6030});
+      d.sessions.Add(new Session{id="b",start=7000,end=10600});
+      Check(Tray.IdleTitle(d,5000,18000)=="Playtick · Сегодня 1 ч 1 мин · 2 игры","Tray clips overnight play and counts distinct games");
+      Check(Tray.IdleTitle(d,10571,18000)=="Playtick · Сегодня 29 с · 1 игра","Tray shows short sessions");
+      d.paused=true;
+      Check(Tray.IdleTitle(d,5000,18000)=="Playtick · На паузе","Pause has priority over the daily tray total");
+    }
     static void DetectTest() {
       var steam=new Steam(Program.Home);
       string root=Path.Combine(Program.Home,"steamapps");
@@ -427,7 +440,7 @@ namespace Playtick {
       typeof(Xbox).GetField("FileName").SetValue(null,Path.Combine(Program.Home,"xbox.db"));
       XboxQa.Run(Check);
       if (args.Contains("--benchmark")) { Benchmark();return fails; }
-      StorageTest();DetectTest();ProfileTest();CheckStores();CheckClock();
+      TraySummaryTest();StorageTest();DetectTest();ProfileTest();CheckStores();CheckClock();
       Console.WriteLine("{0}/{1} checks passed",checks-fails,checks);
       return fails;
     }

@@ -558,6 +558,44 @@ namespace Playtick {
                 }
             }
         }
+        static async Task CheckDayViews() {
+            await Eval(@"window.timelineGames=[...catalog.values()].slice(0,4).map((g,i)=>({...g,extra:604000/(i+1),last:0}));
+              window.timelineSessions=[];
+              for(const [offset,i,h,m,t] of [[-5,0,9,0,240],[-5,2,11,45,1458],[-3,1,18,0,1802],[-2,2,23,48,1800],
+                [-1,0,12,10,1614],[-1,0,16,5,17],[-1,1,18,35,3270],[-1,0,20,45,3540]]){
+                  const start=localDay(now(),offset)+h*3600+m*60;
+                  timelineSessions.push({id:timelineGames[i].id,start,end:start+t,source:i===0?'bnet':'steam'})
+              }
+              state={...state,games:timelineGames,active:[],sessions:timelineSessions,installed:[],language:'ru'};
+              applyLanguage();period=0;launcher='';go('history')");
+            await Snap("days-history");
+            Assert(await Eval(@"$$('.dayHeader').length===4&&$$('.dayHeader:first-child .activity i').length===24&&
+              current.sessions.length===8&&$$('.row').length===9&&$('.dayTime').title===clock(9521)&&
+              $('#content').textContent.includes('16:05:00 — 16:05:17')")=="true","overnight segments, hourly graph and exact short sessions");
+            await Eval("$('.dayHeader').click()");
+            await Snap("days-overview");
+            Assert(await Eval("tab==='home'&&period===5&&current.total===9521&&current.games.length===3")=="true","day header opens the matching bento");
+            await Eval("$('.card').click()");
+            await Snap("days-details");
+            Assert(await Eval("$('.details').textContent.includes('16:05:00 — 16:05:17')")=="true","details retain seconds for short sessions");
+            await Eval("$('[data-a=gameHistory]').click()");
+            await Snap("days-game");
+            Assert(await Eval("tab==='history'&&current.total===5171&&current.sessions.length===3&&!!$('.dayHeader .activity')&&!$('.dayTime')")=="true","exact game history shows the graph without duplicating the daily total");
+            await Eval("$('.back').click();$('.back').click();$('main').scrollTop=9999;window.savedTop=$('main').scrollTop;$$('.dayHeader').at(-1).click()");
+            Assert(await Eval("period===6&&current.total===1698&&scope()===date(localDay(now(),-5))")=="true","an older date has both bounds and a dated share label");
+            await Eval("$('.back').click()");
+            Assert(await Eval("tab==='history'&&Math.abs($('main').scrollTop-savedTop)<2")=="true","return to original history scroll position");
+            tray.window.Size=tray.window.MinimumSize;
+            await Task.Delay(200);
+            await Eval("state.language='en';applyLanguage();go('history');$('[data-a=period]').click()");
+            await Snap("days-compact");
+            Assert(await Eval(@"$('.popup').getBoundingClientRect().left>0 && $$('.dayHeader').every(b=>b.scrollWidth<=b.clientWidth+1)")=="true","compact English history and menu fit");
+            await Eval("$('[data-a=setLauncher][data-key=steam]').click();$$('.dayHeader').at(-1).click();$('.card[data-drawn]').click();$('[data-a=gameHistory]').click()");
+            await Snap("days-compact-filter");
+            Console.WriteLine("Compact filter "+await Eval("[launcher,exactGame,timelineGames[2].id,tab,period,current.total,$('#heading').scrollWidth,$('#heading').clientWidth]"));
+            Assert(await Eval(@"launcher==='steam'&&exactGame===timelineGames[2].id&&tab==='history'&&period===calendarPeriod&&
+              current.total===1458&&$('#heading').scrollWidth<=$('#heading').clientWidth+1")=="true","exact game, date and source fit at minimum width");
+        }
         static async void RunUI(string[] args) {
             try {
                 for(int i=0;i<60;i++) {
@@ -566,6 +604,7 @@ namespace Playtick {
                 }
                 Console.WriteLine(await Eval("[window.innerWidth,window.innerHeight,typeof state,typeof catalog]"));
                 if(args.Contains("library")){await CheckLibrary();return;}
+                if(args.Contains("days")){await CheckDayViews();return;}
                 if(args.Contains("glass")){await CheckGlass();return;}
                 if(args.Contains("today")){await CheckToday();return;}
                 if (args.Contains("language")) {

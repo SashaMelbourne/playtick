@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Playtick")]
 [assembly: AssemblyProduct("Playtick")]
-[assembly: AssemblyVersion("1.1.6.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 namespace Playtick {
     static class Program {
         public static string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Playtick");
@@ -111,6 +111,7 @@ namespace Playtick {
         long nextSync,nextSave,nextScan,nextLibrary;
         bool locked, asleep, quitting;
         string shownId;
+        long idleDay=-1;
         Dictionary<string,SteamTime> merged;
         public string epicStatus="missing", galaxyStatus="missing", xboxStatus="missing";
         long galaxyStamp,xboxStamp;
@@ -259,9 +260,30 @@ namespace Playtick {
             window.Show(); window.Activate();
         }
         public void Push() {
+            idleDay=-1;
             if (window!=null) window.Push();
             if (parked!=null) parked.NeedsRefresh=true;
             menu.UpdateState(data);
+        }
+        internal static string IdleTitle(Data profile,long midnight,long now) {
+            if (profile.paused) return "Playtick · "+Lang.T("На паузе","Paused");
+            long total=0;
+            var games=new HashSet<string>();
+            foreach(var s in profile.sessions) {
+                long seconds=Math.Min(s.end,now)-Math.Max(s.start,midnight);
+                if(seconds<=0) continue;
+                total+=seconds;
+                games.Add(s.id);
+            }
+            if(total==0)return "Playtick";
+            var hours=total/3600;
+            var minutes=total/60%60;
+            var duration=hours>0?hours+Lang.T(" ч"," h"):"";
+            if (minutes>0) duration+=(hours>0?" ":"")+minutes+Lang.T(" мин"," min");
+            if(total<60)duration=total+Lang.T(" с"," s");
+            int n=games.Count;
+            string noun=n%100>=11 && n%100<=14?"игр":n%10==1?"игра":n%10>=2 && n%10<=4?"игры":"игр";
+            return "Playtick · "+Lang.T("Сегодня ","Today ")+duration+" · "+n+" "+Lang.T(noun,n==1?"game":"games");
         }
         void Pulse() {
             if (quitting) return;
@@ -301,7 +323,12 @@ namespace Playtick {
             }
             if (track.active.Count==0) {
                 if (widget.Visible) widget.Hide();
-                tray.Text="Playtick"+(data.paused?Lang.T(" · На паузе"," · Paused"):"");
+                // While idle, the daily summary changes only after a push or local midnight.
+                long midnight=new DateTimeOffset(DateTime.Today).ToUnixTimeSeconds();
+                if(midnight!=idleDay || shownId!=null) {
+                    tray.Text=IdleTitle(data,midnight,now);
+                    idleDay=midnight;
+                }
                 shownId=null;
             } else {
                 if (detector.focused!=null && track.active.ContainsKey(detector.focused)) shownId=detector.focused;

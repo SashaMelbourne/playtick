@@ -317,6 +317,76 @@ test('an installed copy with no playtime is labelled without inventing hours',()
     assert.equal(f.run('current.total'),3600);
     assert.equal(f.run('current.totals.bnet'),undefined);
 });
+test('Yesterday caps a live session at midnight, ignores imports and exports the actual date',async()=>{
+    const active={...session('A',midnight-80,noon),source:'epic'};
+    const f=fixture({language:'en',games:[game('A',4000)],active:[active],sessions:[
+      {...session('A',midnight-86430,midnight-86400),source:'steam'},
+      {...session('A',midnight-140,midnight-100),source:'steam'},active
+    ]});
+    f.click('setPeriod',{p:'5'});
+    assert.equal(f.run('current.total'),120);
+    assert.equal(f.run('current.sessions.length'),2);
+    assert.ok(!f.run('current.games[0].live'));
+    assert.equal(f.run('current.sessions[0].end'),midnight);
+    f.advance(300);
+    assert.equal(f.run('current.total'),120);
+    f.click('setLauncher',{key:'epic'});
+    assert.equal(f.run('current.total'),80);
+    await f.run('share(false)');
+    assert.ok(f.node('#preview').child.labels.includes('8 January 2026 · Epic Games'));
+    f.key('с',{code:'KeyC',ctrlKey:true});
+    assert.equal(f.sent.at(-1).action,'copy');
+    assert.equal(f.sent.at(-1).png,'PNG');
+    const sent=f.sent.length;
+    f.click('dismiss');
+    f.key('с',{code:'KeyC',ctrlKey:true});
+    assert.equal(f.sent.length,sent);
+});
+test('history divides one launch into local days, keeping every second and one real session',()=>{
+    const f=fixture({games:[game('A')],sessions:[session('A',midnight-60,midnight+65)]});
+    f.click('history');f.click('allTime');
+    const groups=f.run('historyDays(current.sessions)');
+    assert.equal(groups.length,2);
+    assert.equal(groups[0].hours[0],65);
+    assert.equal(groups[1].hours[23],60);
+    assert.equal(f.run('current.total'),125);
+    assert.equal(f.run('current.sessions.length'),1);
+    assert.match(f.node('#content').innerHTML,/23:59 — 24:00/);
+    assert.match(f.node('#content').innerHTML,/00:00 — 00:01/);
+});
+test('game history uses an exact ID, returns to a scrolled expanded grid and respects filters',()=>{
+    const a=game('A'),b=game('B');
+    a.name=b.name='Shared title';
+    const f=fixture({games:[a,b],sessions:[session('A',midnight-700,midnight-690),session('B',midnight-120,midnight-30)]});
+    f.run("expanded=true;$('main').scrollTop=413;details('A')");
+    f.click('gameHistory');
+    assert.equal(f.run('tab'),'history');
+    assert.equal(f.run('current.total'),10);
+    assert.match(f.node('#content').innerHTML,/23:48:20 — 23:48:30/);
+    f.click('showDay',{day:String(midnight-86400)});
+    assert.equal(f.run('tab'),'home');
+    assert.equal(f.run('period'),5);
+    assert.equal(f.run('current.total'),10);
+    f.click('back');
+    assert.equal(f.run('tab'),'history');
+    f.key('Escape');
+    assert.ok(f.run("tab==='home'&&expanded&&!search&&!exactGame&&!trail.length"));
+    assert.equal(f.node('main').scrollTop,413);
+    f.run("details('A')");f.click('gameHistory');f.typeSearch('Shared');
+    assert.equal(f.run('current.total'),100);
+    f.message({type:'reopen'});
+    assert.ok(f.run("tab==='home'&&!trail.length&&!exactGame&&!search"));
+});
+test('selected day and its graph cover 23 and 25 hour local days at clock changes',()=>{
+    for (const [month,day] of [[2,8],[2,29],[9,25],[10,1]]) {
+        const start=+new Date(2026,month,day)/1000,end=+new Date(2026,month,day+1)/1000;
+        const f=fixture({games:[game('Test')],sessions:[session('Test',start-3600,end+3600)]});
+        f.click('history');
+        f.click('showDay',{day:String(start)});
+        assert.equal(f.run('current.total'),end-start);
+        assert.equal(f.run('historyDays(current.sessions)[0].hours.reduce((a,b)=>a+b,0)'),end-start);
+    }
+});
 test('local calendar boundaries clip sessions crossing midnight, 7/30 days and year',()=>{
     const f=fixture();
     for(const [index,date] of [[1,new Date(2026,0,9)],[2,new Date(2026,0,3)],[3,new Date(2025,11,11)],[4,new Date(2026,0,1)]]) {
@@ -501,11 +571,23 @@ test('details do not keep displaying a live game after it ends',()=>{
     assert.doesNotMatch(f.node('#modal').innerHTML,/Сейчас/);
 });
 test('two sessions with equal start times have distinct update keys',()=>{
-    const a=session('A',noon-100,noon-40),b=session('B',noon-100,noon);
-    const f=fixture({games:[game('A'),game('B')],sessions:[a,b],active:[b]});
+    const a=session('A',noon-100,noon),b=session('B',noon-100,noon);
+    const f=fixture({games:[game('A'),game('B')],sessions:[a,b],active:[a,b]});
     f.run('go("history")');
-    const spans=[...f.node('#content').innerHTML.matchAll(/<span [^>]*data-session[^>]*>/g)].map(m=>m[0]);
-    assert.ok(new Set(spans).size===spans.length,'timer selectors must include game identity');
+    const keys=[...f.node('#content').innerHTML.matchAll(/data-session="([^"]+)"/g)].map(m=>m[1]);
+    assert.equal(keys.length,2);
+    assert.equal(new Set(keys).size,2,'timer selectors must include game identity');
+});
+test('only the current slice of an overnight session has a live timer in history',()=>{
+    const s=session('A',midnight-120,noon);
+    const f=fixture({games:[game('A')],sessions:[s],active:[s]});
+    f.click('history');f.click('allTime');
+    const list=f.node('#content').innerHTML;
+    assert.equal(list.match(/data-session=/g).length,1);
+    assert.ok(list.includes('data-from="'+midnight+'"'));
+    assert.match(list,/23:58 — 24:00/);
+    assert.match(list,/>00:02:00</);
+    assert.match(list,/>12:00:00</);
 });
 
 test('catalog and overview accept process names with or without .exe',()=>{
