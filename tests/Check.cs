@@ -103,7 +103,7 @@ namespace Playtick {
             if (args.Contains("widget")) {CheckWidget();return;}
             if (args.Contains("scan") && Process.GetProcessesByName("Playtick").Length>0)
                 throw new InvalidOperationException("Exit Playtick from the tray before starting the dummy game.");
-            StaticPreview=!args.Contains("scan") && (args.Contains("preview") || args.Contains("today") ||
+            StaticPreview=!args.Contains("scan") && (args.Contains("preview") || args.Contains("today") || args.Contains("timers") ||
                 args.Contains("glass") || args.Contains("language") || args.Contains("overview"));
             if (StaticPreview) Program.Home=Path.Combine(dir,"preview-static");
             if (args.Contains("opening") && args.Contains("overview")) Program.Home=Path.Combine(dir,"opening-overview");
@@ -203,6 +203,9 @@ namespace Playtick {
                         int x=new[]{85,254,440,641,850}[i],y=row*60+30;
                         using(var frame=widget.Render(times[i],scale)) {
                             CheckWidgetPixels(frame);
+                            int width=times[i]<3600?55:times[i]<36000?71:times[i]<360000?78:86;
+                            if(Math.Abs(frame.Width-width*scale)>1 || Math.Abs(frame.Height-22*scale)>.51)
+                                throw new Exception("Unexpected compact timer size: "+frame.Size);
                             if(i==1)g.FillRectangle(row<4?Brushes.CornflowerBlue:Brushes.Coral,x,row*60,48,60);
                             g.DrawImageUnscaled(frame,x-frame.Width/2,y-frame.Height/2);
                             if(i==1)frame.Save(Path.Combine(dir,"widget-"+row+".png"));
@@ -211,20 +214,24 @@ namespace Playtick {
                 }
                 sheet.Save(Path.Combine(dir,"widget-sheet.png"));
                 Console.WriteLine("OK transparent background, clean edges and solid digits at 100–200% DPI");
-                foreach(long seconds in times) {
-                    widget.UpdateTime(seconds,IntPtr.Zero);
+                var area=Screen.PrimaryScreen.WorkingArea;
+                area.Inflate(-64,-64);
+                foreach(string corner in new[]{"tr","br","bl","tl"})foreach(long seconds in times) {
+                    widget.ShowAt(seconds,area,1f,corner);
                     Application.DoEvents();
                     WindowRect bounds;
                     if (!GetWindowRect(widget.Handle,out bounds))throw new Exception("No overlay window");
-                    using(var context=widget.CreateGraphics())
-                    using(var frame=widget.Render(seconds,context.DpiX/96f)) {
+                    using(var frame=widget.Render(seconds,1f)) {
                         var actual=Rectangle.FromLTRB(bounds.left,bounds.top,bounds.right,bounds.bottom);
+                        Assert((corner[0]=='t'?actual.Top-area.Top:area.Bottom-actual.Bottom)==14 &&
+                               (corner[1]=='l'?actual.Left-area.Left:area.Right-actual.Right)==14,"corner "+corner);
                         Assert(widget.Visible && widget.TopMost && widget.Region==null && actual.Size==frame.Size,
                             "layered timer "+Widget.DisplayTime(seconds)+" "+actual+" expected "+frame.Size);
                     }
                 }
-                widget.Hide();
-                widget.UpdateTime(59,IntPtr.Zero);
+                widget.UpdateTime(59,IntPtr.Zero,"tr");
+                Assert(!widget.Visible,"background session has no overlay");
+                widget.ShowAt(59,area,1f,"tr");
                 Assert(widget.Visible,"show after hiding timer");
             }
         }
@@ -563,6 +570,41 @@ namespace Playtick {
             await tray.window.view.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",point);
             await Task.Delay(250);
         }
+        static async Task CheckTimers() {
+            long noon=new DateTimeOffset(DateTime.Today.AddHours(12)).ToUnixTimeSeconds();
+            await Eval("window.qaNow="+noon+"000;window.Date=class extends Date {constructor(...a){super(...(a.length?a:[qaNow]))}static now(){return qaNow}}");
+            var games=new[]{new Game{id="s730",name="Counter-Strike 2"},new Game{id="fortnite",name="Fortnite"}};
+            var session=new Session{id="fortnite",start=noon-5048,end=noon,source="epic"};
+            var sessions=new[]{new Session{id="s730",start=noon-22000,end=noon-10600,source="steam"},
+                new Session{id="fortnite",start=noon-9600,end=noon-6000,source="epic"},session};
+            Action<bool> push=playing=>tray.window.view.CoreWebView2.PostWebMessageAsJson(Store.Json.Serialize(new {
+                type="state",profile=123,games,sessions,active=playing?new[]{session}:new Session[0],
+                rules=new Rule[0],installed=new object[0],steam=true,motion=true,language="ru",widget=true,widgetCorner="tr"}));
+            push(false);
+            await Task.Delay(450);
+            Assert(await Eval("$('.big').dataset.id==='s730'")=="true","initial leader");
+            push(true);
+            await Snap("session-card");
+            Assert(await Eval(@"$('.big').dataset.id==='fortnite'&&$('.big .live').textContent==='1:24:08'&&
+                !$('.big .percent')&&$('.big .digits').textContent==='2ч 24мин'&&$$('.live').length===1")=="true",
+                "pin and separate session time from today's total");
+            await Eval("window.qaNow+=1000");
+            await Task.Delay(1130);
+            Assert(await Eval("$('.live').textContent==='1:24:09'")=="true","card clock advances");
+            await Hover(".big .live");
+            await Eval("window.lastLight=getComputedStyle($('.big .glow')).transform");
+            await Hover("#total");
+            Assert(await Eval(@"lastLight!=='none' && !$('.big:hover') &&
+                getComputedStyle($('.big .glow')).transform===lastLight &&
+                Number(getComputedStyle($('.big .glow')).opacity)<0.1")=="true","hover fades at the last pointer position");
+            await Eval("settings()");
+            await Snap("session-settings");
+            await Eval("closeModal()");
+            push(false);
+            await Task.Delay(490);
+            Assert(await Eval("$('.big').dataset.id==='s730'&&!$('.live')&&!!$('.card[data-id=fortnite] .percent')")=="true",
+                "restore ranking and percentage after the game exits");
+        }
         static async Task CheckDayViews() {
             await Eval(@"window.timelineGames=[...catalog.values()].slice(0,4).map((g,i)=>({...g,extra:604000/(i+1),last:0}));
               window.timelineSessions=[];
@@ -627,6 +669,7 @@ namespace Playtick {
                     await Task.Delay(150);
                 }
                 Console.WriteLine(await Eval("[window.innerWidth,window.innerHeight,typeof state,typeof catalog]"));
+                if(args.Contains("timers")){await CheckTimers();return;}
                 if(args.Contains("library")){await CheckLibrary();return;}
                 if(args.Contains("days")){await CheckDayViews();return;}
                 if(args.Contains("glass")){await CheckGlass();return;}
@@ -781,19 +824,15 @@ namespace Playtick {
                         await Task.Delay(3300);
                         Assert(tray.track.active.ContainsKey("valorant"),"automatic process detection");
                         Assert(tray.track.active["valorant"].source=="riot","platform recorded for detected game");
-                        var widget=Application.OpenForms.OfType<Widget>().FirstOrDefault();
-                        Assert(widget!=null&&widget.Visible,"overlay visible");
-                        using(var context=widget.CreateGraphics())
-                        using(var bmp=widget.Render(Tracker.Now-tray.track.active["valorant"].start,context.DpiX/96f)) {
-                            bmp.Save(Path.Combine(dir,"widget.png"));
-                        }
+                        Func<bool> overlayVisible=()=>Application.OpenForms.OfType<Widget>().Any(w=>w.Visible);
+                        Assert(!overlayVisible(),"headless game does not overlay Playtick");
                         tray.Toggle("widget");
-                        Assert(!widget.Visible && tray.track.active.ContainsKey("valorant"),"hiding widget keeps recording");
+                        Assert(!overlayVisible() && tray.track.active.ContainsKey("valorant"),"hiding widget keeps recording");
                         tray.Toggle("widget");
                         tray.Toggle("paused");
-                        Assert(!widget.Visible && !tray.track.active.ContainsKey("valorant"),"pause running game");
+                        Assert(!overlayVisible() && !tray.track.active.ContainsKey("valorant"),"pause running game");
                         tray.Toggle("paused");
-                        Assert(widget.Visible && tray.track.active.ContainsKey("valorant"),"resume running game");
+                        Assert(!overlayVisible() && tray.track.active.ContainsKey("valorant"),"resume headless game");
                         await Eval("go('history')");
                         await Snap("history");
                         await Task.Delay(3700);

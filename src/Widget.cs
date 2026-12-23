@@ -18,6 +18,15 @@ namespace Playtick {
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int cx,int cy,int flags);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window,out Rectangle bounds);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window,ref Point point);
+        delegate void ForegroundChanged(IntPtr hook,uint type,IntPtr window,int obj,int child,uint thread,uint time);
+        [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint first,uint last,IntPtr module,
+            ForegroundChanged callback,uint process,uint thread,uint flags);
+        [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
+        readonly ForegroundChanged foregroundChanged;
+        IntPtr foregroundHook,target;
         protected override bool ShowWithoutActivation {get{return true;}}
         protected override CreateParams CreateParams {
             get {
@@ -27,7 +36,7 @@ namespace Playtick {
             }
         }
         const float FontSize=13, Advance=FontSize*.6f; // JetBrains Mono
-        readonly float scale,digitCenter;
+        readonly float digitCenter;
         readonly PrivateFontCollection faces=new PrivateFontCollection();
         readonly FontFamily family;
         readonly IntPtr fontData;
@@ -48,17 +57,50 @@ namespace Playtick {
                 var box=zero.GetBounds();
                 digitCenter=box.Top+box.Height/2;
             }
-            using (var g=CreateGraphics()) scale=g.DpiX/96f;
+            foregroundChanged=OnForegroundChanged;
+            // Tray uses this handle to marshal second-launch requests even when hidden.
+            if (!IsHandleCreated) CreateHandle();
         }
         protected override void OnHandleCreated(EventArgs e) {
             base.OnHandleCreated(e);
             WindowGlass.RemoveFrame(Handle);
         }
-        public void UpdateTime(long elapsed,IntPtr gameWindow) {
-            var screen=gameWindow==IntPtr.Zero?Screen.PrimaryScreen:Screen.FromHandle(gameWindow);
+        void OnForegroundChanged(IntPtr hook,uint type,IntPtr window,int obj,int child,uint thread,uint time) {
+            // Alt+Tab must not leave the clock on top of the desktop until the next scan.
+            if (Visible && Detector.GetForegroundWindow()!=target) Hide();
+        }
+        protected override void OnVisibleChanged(EventArgs e) {
+            base.OnVisibleChanged(e);
+            if (Visible && target!=IntPtr.Zero && foregroundHook==IntPtr.Zero)
+                foregroundHook=SetWinEventHook(3,3,IntPtr.Zero,foregroundChanged,0,0,0); // EVENT_SYSTEM_FOREGROUND, out of context
+            if (!Visible) Detach();
+        }
+        void Detach() {
+            if (foregroundHook!=IntPtr.Zero) {
+                UnhookWinEvent(foregroundHook);
+                foregroundHook=IntPtr.Zero;
+            }
+            target=IntPtr.Zero;
+        }
+        public void UpdateTime(long elapsed,IntPtr gameWindow,string corner) {
+            Rectangle client;
+            Point origin=Point.Empty;
+            if (gameWindow==IntPtr.Zero || gameWindow!=Detector.GetForegroundWindow() ||
+                !GetClientRect(gameWindow,out client) || !ClientToScreen(gameWindow,ref origin)) {
+                Hide();return;
+            }
+            client.Location=origin;
+            var area=Rectangle.Intersect(client,Screen.FromHandle(gameWindow).Bounds);
+            float scale=GetDpiForWindow(gameWindow)/96f;
+            if (scale<=0 || area.Width<120*scale || area.Height<50*scale) {Hide();return;}
+            target=gameWindow;
+            ShowAt(elapsed,area,scale,corner);
+        }
+        internal void ShowAt(long elapsed,Rectangle area,float scale,string corner) {
             int pad=(int)Math.Round(14*scale);
             using (var frame=Render(elapsed,scale)) {
-                var location=new Point(screen.Bounds.Right-frame.Width-pad,screen.Bounds.Top+pad);
+                var location=new Point(corner=="tl"||corner=="bl"?area.Left+pad:area.Right-frame.Width-pad,
+                    corner=="bl"||corner=="br"?area.Bottom-frame.Height-pad:area.Top+pad);
                 if (!Present(frame,location)) {Hide();return;}
                 if (!Visible) Show();
                 // Stay above a newly focused game without taking focus or resizing the layer.
@@ -74,25 +116,29 @@ namespace Playtick {
         }
         internal Bitmap Render(long elapsed,float dpiScale) {
             string text=DisplayTime(elapsed);
-            int h=(int)Math.Round(24*dpiScale),w=(int)Math.Round((29+text.Length*Advance)*dpiScale);
+            int h=(int)Math.Round(22*dpiScale),w=(int)Math.Round((16+text.Length*Advance)*dpiScale);
             var frame=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
             using (var g=Graphics.FromImage(frame))
             using (var path=new GraphicsPath())
-            using (var background=new SolidBrush(Color.FromArgb(141,6,10,16)))
-            using (var dot=new SolidBrush(Color.FromArgb(113,241,208)))
+            using (var background=new SolidBrush(Color.FromArgb(153,6,10,16)))
+            using (var mint=new SolidBrush(Color.FromArgb(212,255,247)))
             using (var format=StringFormat.GenericTypographic) {
                 g.SmoothingMode=SmoothingMode.AntiAlias;
                 g.PixelOffsetMode=PixelOffsetMode.Half;
-                path.AddArc(0,0,h,h,90,180);
-                path.AddArc(w-h,0,h,h,270,180);
+                float d=14*dpiScale;
+                path.AddArc(0,0,d,d,180,90);
+                path.AddArc(w-d,0,d,d,270,90);
+                path.AddArc(w-d,h-d,d,d,0,90);
+                path.AddArc(0,h-d,d,d,90,90);
                 path.CloseFigure();
                 g.FillPath(background,path);
-                float d=5*dpiScale;
-                g.FillEllipse(dot,9*dpiScale,(h-d)/2,d,d);
-                path.Reset();
-                var start=new PointF(20*dpiScale,h/2f-digitCenter*dpiScale);
-                path.AddString(text,family,(int)FontStyle.Bold,FontSize*dpiScale,start,format);
-                g.FillPath(Brushes.White,path);
+                var start=new PointF((w-text.Length*Advance*dpiScale)/2,h/2f-digitCenter*dpiScale);
+                for(int i=0;i<text.Length;i++) {
+                    path.Reset();
+                    path.AddString(text[i].ToString(),family,(int)FontStyle.Bold,FontSize*dpiScale,start,format);
+                    g.FillPath(text[i]==':'?mint:Brushes.White,path);
+                    start.X+=Advance*dpiScale;
+                }
             }
             return frame;
         }
@@ -119,6 +165,7 @@ namespace Playtick {
         bool released;
         protected override void Dispose(bool disposing) {
             if (!released && disposing) {
+                Detach();
                 family.Dispose();
                 faces.Dispose();
                 Marshal.FreeCoTaskMem(fontData);

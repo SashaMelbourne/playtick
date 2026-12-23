@@ -7,6 +7,7 @@ const plural=(v,a,b,c)=>v%100>10&&v%100<15?c:v%10===1?a:v%10>=2&&v%10<=4?b:c;
 const now=()=>Math.floor(Date.now()/1000);
 const pad=n=>String(n).padStart(2,'0');
 const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':');
+const sessionClock=t=>(t>=3600?Math.floor(t/3600)+':':'')+pad(Math.floor(t/60)%60)+':'+pad(t%60);
 function tr(ru,en){return state?.language==='en'?en:ru}
 const gameNoun=n=>tr(plural(n,'игра','игры','игр'),n===1?'game':'games');
 const sessionNoun=n=>tr(plural(n,'сессия','сессии','сессий'),n===1?'session':'sessions');
@@ -84,7 +85,7 @@ function imported(g,key,counter){
  row.last=Math.max(row.last,counter.last||0);
  row.manual||=channel==='manual';
 }
-function stats(){
+function stats(pinLive=tab==='home'){
  const from=startOfPeriod(period);
  const to=period===yesterdayPeriod||period===calendarPeriod?localDay(from,1):Infinity;
  const lifetime=tab==='home'&&!from;
@@ -113,7 +114,11 @@ function stats(){
    if(launcher&&launcher!==source)continue;
    const session={...s,source,start:Math.max(s.start,from),end:until,seconds:duration,live,name:g.name};
    if(lifetime&&(!g.latest||session.end>g.latest.end))g.latest=session;
-   g.live||=live;
+   if(live){
+     g.live=true;
+     // Keep the session clock continuous even when the period clips its start.
+     g.elapsed=until-s.start;
+   }
    g.history.unshift(session);sessions.push(session);
  }
  const totals={};
@@ -122,7 +127,9 @@ function stats(){
    if(launcher&&key!==launcher)continue;
    g.seconds+=row.seconds;g.last=Math.max(g.last,row.last)
  }
- const games=[...byId.values()].filter(g=>g.seconds>0||g.live).sort((a,b)=>b.seconds-a.seconds||b.last-a.last);
+ // Pin only in the overview. Exported rankings still use total time.
+ const games=[...byId.values()].filter(g=>g.seconds>0||g.live)
+   .sort((a,b)=>(pinLive&&b.live-a.live)||b.seconds-a.seconds||b.last-a.last);
  return {games,sessions:sessions.reverse(),total:games.reduce((t,g)=>t+g.seconds,0),totals}
 }
 function btn(action,text,key,cls=''){
@@ -211,7 +218,9 @@ function mountCard(el){
   <span class="up">${icon('arrow',18)}</span><span class="logo"></span>
   <span class="duration">${recent?`<span class="recent" data-recent="${g.id}" data-brief="${recentPlay(g,true)}"><span>${recent}</span></span>`:''}
    <span class="digits" data-time="${g.id}">${formatted(g.seconds,true)}</span></span>
-  ${g.live?`<span class="live"><b></b> ${tr('В игре','Playing')}</span>`:current.games.length>1?`<span class="percent">${pct===0?'&lt;1':pct}%</span>`:''}`;
+  ${g.live?`<span class="ambient" aria-hidden="true"></span>
+   <span class="live" role="timer" aria-label="${tr('Текущая сессия','Current session')}"><b></b><span data-elapsed="${g.id}">${sessionClock(g.elapsed)}</span></span>`
+   :current.games.length>1?`<span class="percent">${pct===0?'&lt;1':pct}%</span>`:''}`;
  el.removeAttribute('aria-label');
  el.addEventListener('pointermove',followLight);
  el.addEventListener('pointerenter',followLight);
@@ -373,13 +382,34 @@ function renderTabs(){
    {transform:'none'}
  ],{pseudoElement:'::after',duration:245,easing:'cubic-bezier(.22,.74,.28,1)'})
 }
-function render(){
- selectTodayIfIdle();
+function cardPositions(){
+ return new Map($$('#content .card[data-drawn]').map(el=>[el.dataset.id,el.getBoundingClientRect()]))
+}
+function moveCards(before){
+ for(const el of $$('#content .card[data-drawn]')){
+   const from=before.get(el.dataset.id),to=el.getBoundingClientRect();
+   if(!from){
+     el.animate([{opacity:0},{opacity:1}],{duration:210});
+     continue
+   }
+   if(!to.width||!to.height||from.x===to.x&&from.y===to.y&&from.width===to.width&&from.height===to.height)continue;
+   const x=from.left-to.left,y=from.top-to.top;
+   el.animate([
+     {transformOrigin:'top left',transform:`translate(${x}px,${y}px) scale(${from.width/to.width},${from.height/to.height})`},
+     {transformOrigin:'top left',transform:'none'}
+   ],{duration:340,easing:'cubic-bezier(.22,.74,.28,1)'})
+ }
+}
+function render(sessionChange=false){
+ const changedPeriod=selectTodayIfIdle();
+ const before=sessionChange&&!changedPeriod&&tab==='home'&&!modalKind&&state.motion&&
+   !matchMedia('(prefers-reduced-motion: reduce)').matches&&cardPositions();
  current=stats();
  renderTabs();
  document.body.classList.toggle('still',!state.motion);
  const input=document.activeElement?.id==='searchBox'?document.activeElement:null;
  title();content();footer();
+ if(before?.size)moveCards(before);
  if(input){
    $('#searchBox')?.focus();
    $('#searchBox')?.setSelectionRange(input.selectionStart,input.selectionEnd)
@@ -452,6 +482,10 @@ function updateFooter(){
 }
 function settings(){
  const setting=(key,title,desc)=>`<button class="setting" data-a="toggle" data-key="${key}" role="switch" aria-checked="${!!state[key]}"><span>${title}<p>${desc}</p></span><span class="switch ${state[key]?'on':''}" aria-hidden="true"></span></button>`;
+ const timerTitle=tr('Таймер поверх игры','In-game timer');
+ const corners={tl:tr('Слева сверху','Top left'),tr:tr('Справа сверху','Top right'),
+   bl:tr('Слева снизу','Bottom left'),br:tr('Справа снизу','Bottom right')};
+ const corner=Object.hasOwn(corners,state.widgetCorner)?state.widgetCorner:'tr';
  function status(key,result){
    if(!state[key])return tr('Отключено','Off');
    if(result==='ok')return tr('Данные доступны','Stats available');
@@ -468,7 +502,13 @@ function settings(){
    <button lang="en" data-a="language" data-key="en" aria-pressed="${state.language==='en'}">English</button>
   </div></div>`,
   setting('autostart',tr('Запускать вместе с Windows','Start with Windows'),tr('Открывать в трее без окна статистики','Start in the system tray')),
-  setting('widget',tr('Таймер поверх игры','In-game timer'),tr('В правом верхнем углу, без перехвата мыши','Top right, never blocks mouse clicks')),
+  state.widget?`<div class="setting language timerSetting">
+    <span>${timerTitle}<p>${corners[corner]}</p></span>
+    <div role="group" aria-label="${tr('Положение таймера','Timer position')}">
+      ${Object.entries(corners).map(([key,label])=>`<button data-a="widgetCorner" data-key="${key}" aria-label="${label}" title="${label}" aria-pressed="${key===corner}"><i></i></button>`).join('')}
+    </div>
+    <button data-a="toggle" data-key="widget" role="switch" aria-label="${timerTitle}" aria-checked="true"><span class="switch on"></span></button>
+  </div>`:setting('widget',timerTitle,tr('Показывать только в активной игре','Show only in the focused game')),
   setting('motion',tr('Анимация карточек','Card animations'),tr('Свет следует за курсором при наведении','The glow follows your cursor')),
   `<h3>${tr('Импорт за всё время','Playtime sources')}</h3>`,
   setting('steam','Steam',status('steam',state.connected?'ok':'')),
@@ -589,7 +629,7 @@ function addGame(name=''){
  <div class="modalbuttons">${btn('dismiss',tr('Отмена','Cancel'))}<button class="btn primary" data-a="add" disabled>${tr('Добавить','Add')}</button></div>`)
 }
 async function share(single){
- const snapshot=stats();
+ const snapshot=stats(false);
  const games=single?snapshot.games.filter(g=>g.id===selected?.id):snapshot.games;
  if(!games.length)return;
  const version=++shareVersion;
@@ -651,7 +691,7 @@ document.addEventListener('click',e=>{
    case 'home':case 'history':case 'catalog':go(a);break;
    case 'gameHistory':case 'showDay':drillInto(a,b);break;
    case 'settings':settings();break;
-   case 'update':case 'language':send(a,{key:b.dataset.key});break;
+   case 'update':case 'language':case 'widgetCorner':send(a,{key:b.dataset.key});break;
    case 'details':details(b.dataset.id);break;
    case 'addHours':addHours(b.dataset.key);break;
    case 'cancelHours':if(selected)details(selected.id);else settings();break;
@@ -785,11 +825,13 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
      // Subsequent syncs must leave a manually chosen period alone.
      pendingToday=true
    }
+   const sessionChange=state&&state.profile===d.profile&&!d.reopen&&
+     (state.active.length!==d.active.length||state.active.some(s=>!d.active.some(next=>next.id===s.id)));
    const localize=!state||d.language!==state.language;
    state=d;
    if(localize)applyLanguage();
    updateBadge();
-   render();
+   render(sessionChange);
    if(modalKind==='settings')settings()
  }
 });
@@ -815,6 +857,8 @@ setInterval(()=>{
  }
  if($('#total'))$('#total').innerHTML=formatted(current.total,true);
  for(const g of current.games.filter(g=>g.live)){
+   const timer=document.querySelector(`.card [data-elapsed="${g.id}"]`);
+   if(timer)timer.textContent=sessionClock(g.elapsed);
    if(modalKind==='details'&&selected?.id===g.id){
      selected=g;
      for(const el of $$('[data-part]')){

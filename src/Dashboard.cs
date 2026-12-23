@@ -328,7 +328,7 @@ namespace Playtick {
             Send(new {
                 type="state",reopen,profile=revision, games=data.games.Values, sessions=data.sessions, active=app.track.active.Values,
                 rules=data.rules.Select(r=>new {r.id,r.name,file=Path.GetFileName(r.path)}),
-                language=Lang.Code,data.paused,data.widget,data.motion,data.steam,data.sync,app.steam.connected,app.error,
+                language=Lang.Code,data.paused,data.widget,data.widgetCorner,data.motion,data.steam,data.sync,app.steam.connected,app.error,
                 data.epic,data.galaxy,data.xbox,app.epicStatus,app.galaxyStatus,app.xboxStatus,installed=app.detector.Installed(data),
                 autostart=app.Autostart,update=app.updater.Snapshot
             });
@@ -366,6 +366,13 @@ namespace Playtick {
                 Send(new {type="hoursResult",error=app.error,message=seconds==0?Lang.T("Ручная запись удалена","Manual entry removed"):Lang.T("Время сохранено","Playtime saved")});
                 break;
             case "toggle":app.Toggle(msg["key"]);break;
+            case "widgetCorner":
+                string corner=msg["key"];
+                if (corner=="tl" || corner=="tr" || corner=="bl" || corner=="br") {
+                    app.data.widgetCorner=corner;
+                    app.Commit();
+                }
+                break;
             case "pick":
                 using (var dialog=new OpenFileDialog {Title=Lang.T("Выберите исполняемый файл игры","Choose the game executable"),Filter=Lang.T("Программа игры (*.exe)|*.exe","Game executable (*.exe)|*.exe"),CheckFileExists=true}) {
                     int before=revision;

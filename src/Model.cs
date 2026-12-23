@@ -26,6 +26,7 @@ namespace Playtick {
         public List<Session> sessions = new List<Session>();
         public List<Rule> rules = new List<Rule>();
         public bool widget = true, steam = true, motion = true, paused;
+        public string widgetCorner = "tr";
         bool epicEnabled=true, galaxyEnabled=true, xboxEnabled=true;
         internal bool hasEpicSetting,hasGalaxySetting,hasXboxSetting;
         public bool epic {get {return epicEnabled;} set {epicEnabled=value;hasEpicSetting=true;}}

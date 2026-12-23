@@ -138,15 +138,15 @@ h1 small:not(:last-child){margin-right:.32em}
  background:radial-gradient(ellipse closest-side,#ffffff20,transparent 60%),
             radial-gradient(ellipse closest-side,color-mix(in srgb,var(--shine) 40%,transparent),transparent 99%);
  mix-blend-mode:screen;opacity:0;
- transition:transform .27s cubic-bezier(.16,.76,.22,1),opacity .26s
+ /* Keep the last pointer position while the light fades out. */
+ transform:translate(calc(var(--dx) * 100%),calc(var(--dy) * 100%));
+ transition:opacity .26s
 }
 .card:is(:hover,:focus-visible)::after{
  border-color:#ffffff57;
  box-shadow:inset 0 0 5px #ffffff69,inset 0 0 18px #ffffff21
 }
-.card:is(:hover,:focus-visible) .glow{
- opacity:.7;transform:translate(calc(var(--dx) * 100%),calc(var(--dy) * 100%))
-}
+.card:is(:hover,:focus-visible) .glow{opacity:.7}
 .still *{animation:none!important;transition:none!important}
 .cap,.up,.percent,.duration,.live{position:absolute}
 .cap,.percent,.live,.up{
@@ -158,8 +158,9 @@ h1 small:not(:last-child){margin-right:.32em}
 .cap{left:var(--in);right:calc(var(--in) + 32px);color:#fffffff4}
 .cap span,.rowtitle,.rowtitle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .percent,.live,.up{right:var(--in);font-size:clamp(11px,4.7cqw,13px);font-weight:var(--text);letter-spacing:0;color:#ffffffcb;transition:opacity .2s}
-.live{color:#fff;gap:6px}
-.card:has(.live) .cap{right:calc(var(--in) + 67px)}
+.live{color:#fff;gap:7px;font-size:clamp(12px,4.7cqw,14px);font-weight:var(--strong)}
+.card .live b{width:6px;height:6px;background:var(--accent);box-shadow:0 0 7px #84e3d659}
+.card:has(.live) .cap{right:calc(var(--in) + 98px)}
 .card:has(.live) .up{display:none}
 .up{color:#fff;opacity:0;display:grid;place-items:center}
 .card:is(:hover,:focus-visible) .up{opacity:1}
@@ -218,6 +219,15 @@ h1 small:not(:last-child){margin-right:.32em}
  @keyframes sheen{to{background-position:0 0}}
  .painting,.logo canvas{animation:reveal .16s ease-out}
  @keyframes reveal{from{opacity:0}}
+ body:not(.still) .card .ambient{
+   position:absolute;pointer-events:none;z-index:-2;inset:30% -15% -38%;
+   background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--shine) 56%,white),transparent);
+   mix-blend-mode:screen;animation:sessionLight 6s ease-in-out infinite alternate
+ }
+ @keyframes sessionLight{
+   from{opacity:.08;transform:translateX(-22%)}
+   to{opacity:.32;transform:translateX(19%)}
+ }
  body:not(.still) .card:is(:hover,:focus-visible){
    box-shadow:0 6px 18px color-mix(in srgb,var(--shine) 9%,transparent)
  }
@@ -429,6 +439,13 @@ dialog::backdrop{background:#07070ac2}
 .language button{padding:7px 10px;border-radius:8px;font-size:13px;color:var(--muted)}
 .language button:hover{color:white;background:#ffffff0b}
 .language button[aria-pressed=true]{color:var(--accent);background:#ffffff12}
+.timerSetting [role=group]{margin-left:auto}
+.timerSetting [role=switch]{padding:6px 0}
+.timerSetting [data-a=widgetCorner]{padding:9px 7px}
+.timerSetting i{position:relative;width:18px;height:14px;border:1px solid currentColor;border-radius:3px}
+.timerSetting i::before{content:'';position:absolute;top:2px;left:2px;width:6px;height:3px;border-radius:1px;background:currentColor}
+.timerSetting [data-key^=b] i::before{top:auto;bottom:2px}
+.timerSetting [data-key$=r] i::before{left:auto;right:2px}
 .hours .fields{display:flex;gap:16px}
 .hours label{flex:1}
 .hours select{width:100%;padding:12px;margin:10px 0 20px;font:inherit;color:inherit;border:1px solid #ffffff26;border-radius:11px;background:#0d101755}

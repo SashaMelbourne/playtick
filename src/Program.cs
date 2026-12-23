@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Playtick")]
 [assembly: AssemblyProduct("Playtick")]
-[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
 namespace Playtick {
     static class Program {
         public static string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Playtick");
@@ -334,7 +334,7 @@ namespace Playtick {
                 if (detector.focused!=null && track.active.ContainsKey(detector.focused)) shownId=detector.focused;
                 if (shownId==null || !track.active.ContainsKey(shownId)) shownId=track.active.Keys.First();
                 long elapsed=Math.Max(0,now-track.active[shownId].start);
-                if (data.widget) widget.UpdateTime(elapsed,detector.gameWindow);
+                if (data.widget && detector.focused==shownId) widget.UpdateTime(elapsed,detector.gameWindow,data.widgetCorner);
                 else widget.Hide();
                 string title=Widget.Format(elapsed)+" · "+data.games[shownId].name;
                 tray.Text=title.Substring(0,Math.Min(63,title.Length));

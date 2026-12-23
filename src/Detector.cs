@@ -100,7 +100,7 @@ namespace Playtick {
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access,bool inherit,int id);
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder name,ref int length);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr handle,out int processId);
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,StringBuilder text,int max);
 
@@ -242,6 +242,7 @@ namespace Playtick {
             catch (UnauthorizedAccessException) {}
             catch (IOException) {}
             focused=null;
+            gameWindow=IntPtr.Zero;
             bool client=false, steamProcessMatched=false;
             foreach (var process in Processes()) {
                 try {

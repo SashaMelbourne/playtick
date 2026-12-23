@@ -51,7 +51,7 @@ function fixture(data={}) {
     };
     const webview={postMessage:m=>sent.push(m), addEventListener:(key,fn)=>listeners[key]=fn};
     const context=vm.createContext({
-        document, window:{chrome:{webview}}, console,
+        document, window:{chrome:{webview}}, console,matchMedia:()=>({matches:false}),
         setInterval(fn){tick=fn}, setTimeout(){}, clearTimeout(){},
         Date:class extends Date {
             constructor(...args){super(...(args.length?args:[time*1000]))}
@@ -489,17 +489,48 @@ test('overview shows the top ten, but counting, sharing and search use every gam
     assert.equal(cards(),10);
     assert.doesNotMatch(f.node('#content').innerHTML,/Показать ещё/);
 });
-test('new live activity crosses ranks and a day change resets Today',()=>{
+test('overview pins the active card, keeps export ranked and only resets the daily total at midnight',()=>{
     const a=session('Alpha',noon-3,noon);
     const f=fixture({games:[game('Alpha'),game('Beta')],active:[a],sessions:[session('Beta',noon-50,noon-20),a]});
     f.run('period=1;go("home")');
-    assert.equal(f.run('current.games[0].id'),'Beta');
+    assert.equal(f.run('current.games[0].id'),'Alpha');
+    assert.equal(f.run('stats(false).games[0].id'),'Beta');
+    assert.equal(f.run('sessionClock(current.games[0].elapsed)'),'00:03');
     f.advance(34);
     assert.equal(f.run('current.games[0].id'),'Alpha');
     assert.equal(f.run('current.total'),67);
     f.advance(43200);
     assert.equal(f.run('current.total'),34);
     assert.equal(f.run('current.games.length'),1);
+    assert.equal(f.run('sessionClock(current.games[0].elapsed)'),'12:00:37');
+    f.click('setPeriod',{p:5});
+    assert.equal(f.run('current.games.some(g=>g.live)'),false);
+});
+test('only the current session drives the card clock, including before and after the hour',()=>{
+    const a=session('Alpha',noon-3599,noon);
+    const data={games:[game('Alpha',3000),game('Beta',36000)],sessions:[session('Alpha',noon-7200,noon-3600),a]};
+    const f=fixture({...data,widget:false,active:[a]});
+    assert.equal(f.run('current.games[0].seconds'),7199);
+    assert.equal(f.run('sessionClock(current.games[0].elapsed)'),'59:59');
+    f.advance(1);
+    assert.equal(f.run('sessionClock(current.games[0].elapsed)'),'1:00:00');
+    f.click('allTime');
+    assert.equal(f.run('current.games[0].seconds'),10200);
+    assert.equal(f.run('sessionClock(current.games[0].elapsed)'),'1:00:00');
+    f.push(data);
+    assert.equal(f.run('current.games[0].id'),'Beta');
+    assert.equal(f.run('current.games[1].live'),false);
+});
+test('corner controls follow the overlay setting and do not pause tracking',()=>{
+    const f=fixture({widget:true,widgetCorner:'tr'});
+    f.click('settings');
+    assert.equal(f.node('#modal').innerHTML.match(/data-a="widgetCorner"/g).length,4);
+    f.click('widgetCorner',{key:'bl'});
+    assert.deepEqual({...f.sent.at(-1)},{action:'widgetCorner',key:'bl'});
+    f.push({widget:true,widgetCorner:'bl',language:'en'});
+    assert.match(f.node('#modal').innerHTML,/data-key="bl"[^>]+Bottom left[^>]+aria-pressed="true"/);
+    f.push({widget:false});
+    assert.doesNotMatch(f.node('#modal').innerHTML,/data-a="widgetCorner"/);
 });
 test('calendar rollover with no running games closes stale details and resets Today export',()=>{
     const f=fixture({games:[game('Main',36000)],sessions:[session('Main',noon-120,noon)]});
